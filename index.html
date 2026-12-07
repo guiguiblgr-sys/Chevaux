@@ -77,7 +77,7 @@ let HIST=[],user=null,me=null,prof=null,view='',rankData=null,gamesData=null,det
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rank=c=>c.slice(0,-1),shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 /* ---------- logique ---------- */
-function newGame(S){return{v:0,phase:'lobby',ranked:true,proc:[],dl:0,N:64,S:S,players:[null,null,null,null],pawns:[0,1,2,3].map(()=>[-1,-1,-1,-1]),pieu:[0,1,2,3].map(()=>[0,0,0,0]),hands:[[],[],[],[]],deck:[],disc:[],turn:0,give:[null,null,null,null],seven:null,log:[],winner:null}}
+function newGame(S){return{v:0,phase:'lobby',ranked:true,proc:[],dl:0,N:68,S:S,players:[null,null,null,null],pawns:[0,1,2,3].map(()=>[-1,-1,-1,-1]),pieu:[0,1,2,3].map(()=>[0,0,0,0]),hands:[[],[],[],[]],deck:[],disc:[],turn:0,give:[null,null,null,null],seven:null,log:[],winner:null}}
 const Qn=G=>G.N/4,absOf=(G,o,p)=>(o*Qn(G)+p)%G.N;
 const home=(G,o)=>G.pawns[o].every(p=>p>G.N);
 function ctrl(G,s){if(!home(G,s))return s;const a=(s+2)%4;return home(G,a)?null:a}
@@ -255,14 +255,14 @@ function viewHTML(){const back='<div class="row"><button id="vback">← Accueil<
   return`<div class="row"><button id="vgback">← Mes parties</button></div><h1>Partie du ${new Date(r.ts).toLocaleString('fr-FR')}</h1><div class="box"><b>🏆 Équipe ${r.winner+1} gagne</b> (${esc(pl[r.winner].n)} + ${esc(pl[r.winner+2].n)}) · ${r.rated?'classée':'amicale'}<br><span class="mut">Toi : ${s>=0?(s%2==r.winner?'victoire':'défaite'):'spectateur'}</span></div><div class="box">${boardSVG(g)}<p class="mut">Position finale</p></div><div class="box"><b>Déroulement</b><div class="mvs log" style="max-height:320px">${esc(r.hist||'').split('\n').map(x=>'<div>'+x+'</div>').join('')}</div></div>`}
  return''}
 function leaveGame(){clearRoom();for(const k in lastHW)delete lastHW[k];clearTimeout(hostTimer);hostTimer=null;privHand=null;prevPos=null;selPawn=null;fxV=-1;showCust=false;unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];clearTimeout(botTimer);botTimer=null;G=null;H=null;isHost=false;code='';sel=-1;giveSel=[];hl=null;curMoves=[];leaving=false;seen=new Set();err='';render()}
-function custHTML(){const pv=newGame(4);pv._pv=1;[3,20,37,54].forEach((q,o)=>pv.pawns[o][0]=q);pv.pawns[0][1]=0;pv.pawns[1][1]=65;
+function custHTML(){const pv=newGame(4);pv._pv=1;[3,21,38,55].forEach((q,o)=>pv.pawns[o][0]=q);pv.pawns[0][1]=0;pv.pawns[1][1]=69;
  return `<b>🎨 Personnaliser le plateau</b><div class="pv">${boardSVG(pv)}</div><div class="mut">Couleurs du plateau</div><div class="row">${Object.entries(THEMES).map(([k,t])=>`<button class="th ${P.theme==k?'on':''}" data-th="${k}" style="background:${t.bg};color:${t.ink}">${t.n}</button>`).join('')}</div>
  <p class="mut">Seules les couleurs changent : la disposition des cases reste la même. Ces réglages ne changent que ton écran.</p>`}
 const menuBar=t=>`<div class="row" style="justify-content:space-between"><h1 style="margin:0">${t}</h1>${leaving?`<span class="row"><button class="p" id="mnok">${isHost&&G.phase!='over'?'Quitter (arrête la partie)':'Quitter'}</button><button id="mnno">Rester</button></span>`:`<span class="row"><button id="snd" aria-label="Son">${sndOn?'🔊':'🔇'}</button><button id="cu" aria-label="Personnaliser le plateau">🎨</button><button id="mn">☰ Menu</button></span>`}</div>${showCust?'<div class="box">'+custHTML(true)+'</div>':''}`;
 /* ---------- affichage ---------- */
 const SEATC=[[-1,1],[-1,-1],[1,-1],[1,1]],NRM=[[-1,0],[0,-1],[1,0],[0,1]],DIR=[[0,-1],[1,0],[0,1],[-1,0]];
-/* Chaque quart = 1 grande case départ + 15 cases = 16 cases par côté; ancien: 16 cases en zigzag sur 2 rangées de 8, comme sur le plateau réel */
-const cellPos=(g,c)=>{const Q=Qn(g),q=Math.floor(c/Q),k=c%Q;if(k==0)return[50+SEATC[q][0]*29,50+SEATC[q][1]*29];const n=NRM[q],d=DIR[q],off=k%2?4.5:9.5,s=-26+(k-1)*52/(Q-2);return[50+n[0]*(50-off)+d[0]*s,50+n[1]*(50-off)+d[1]*s]};
+/* Chaque quart = 1 grande case départ + 16 cases (la 13e est la case -4 du camp suivant) = 17 cases par côté; ancien: 16 cases en zigzag sur 2 rangées de 8, comme sur le plateau réel */
+const cellPos=(g,c)=>{const Q=Qn(g),q=Math.floor(c/Q),k=c%Q;if(k==0)return[50+SEATC[q][0]*29,50+SEATC[q][1]*29];const n=NRM[q],d=DIR[q],off=k%2?9.5:4.5,s=-26+(k-1)*52/(Q-2);return[50+n[0]*(50-off)+d[0]*s,50+n[1]*(50-off)+d[1]*s]};
 const homePos=(o,i)=>{const C=SEATC[o];return[50+C[0]*40+((i%2)-.5)*8,50+C[1]*40+((i>>1)-.5)*8]};
 function stairPos(g,o,j){const s=cellPos(g,o*Qn(g));return[s[0]+(50-s[0])*(.2+j*.16),s[1]+(50-s[1])*(.2+j*.16)]}
 function pawnPos(g,o,i){const p=g.pawns[o][i];return p<0?homePos(o,i):p<=g.N?cellPos(g,absOf(g,o,p)):stairPos(g,o,p-g.N-1)}
