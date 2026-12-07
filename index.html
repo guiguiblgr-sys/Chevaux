@@ -120,6 +120,7 @@ const isPriv=p=>!!(p&&(p.bot||p.vid));
 function pub(g){const c=JSON.parse(JSON.stringify(g));delete c.deck;delete c.disc;delete c.proc;c.hands=g.hands.map((h,i)=>isPriv(g.players[i])?h.map(()=>'?'):h);c.give=g.give.map((x,i)=>x?(isPriv(g.players[i])?[1,1]:x):null);return c}
 const myHand=()=>{const s=mySeat();if(!G||s<0)return[];if(isHost)return G.hands[s]||[];const h=G.hands[s]||[];return h.length&&h[0]==='?'?(privHand||[]):h};
 function rematch(G){G.pawns=[0,1,2,3].map(()=>[-1,-1,-1,-1]);G.pieu=[0,1,2,3].map(()=>[0,0,0,0]);G.hands=[[],[],[],[]];G.give=[null,null,null,null];G.seven=null;G.winner=null;delete G.gid;delete G.saved;delete G.rated;G.turn=(G.turn+1)%4;G.log=[];G.deck=[];G.disc=[];HIST=[];G.players.forEach(p=>{if(p){p.miss=0;p.auto=0}});SUITS.forEach(su=>CARDS.forEach(c=>G.deck.push(c+su)));shuffle(G.deck);deal(G)}
+const canon=m=>JSON.stringify(Object.keys(m||{}).sort().map(k=>[k,m[k]]));
 function act(a){const G=H;if(!G)return;syncColors(G);const pl=G.players[a.seat];
  if(a.t=='join'){if(G.phase!='lobby'||G.players.some(p=>p&&p.uid==a.uid))return;const s=G.players.findIndex(p=>!p);if(s<0)return;const us=new Set(G.players.filter(p=>p).map(p=>p.color));let f=0;while(us.has(f))f++;G.players[s]={uid:a.uid,name:String(a.name||'Joueur').slice(0,16),color:f,vid:a.vid||null,pts:typeof a.pts=='number'?a.pts:null}}
  else if(!pl||!(pl.uid===a.uid||(a.bot&&isHost)))return;
@@ -128,7 +129,7 @@ function act(a){const G=H;if(!G)return;syncColors(G);const pl=G.players[a.seat];
  else if(a.t=='give'&&G.phase=='exchange'&&!G.give[a.seat]){const [x,y]=a.idx;const h=G.hands[a.seat];if(x==y||!h[x]||!h[y])return;G.give[a.seat]=[h[x],h[y]];
   if(G.give.every(g=>g)){const nh=G.hands.map((h,s)=>h.filter(c=>!G.give[s].includes(c)).concat(G.give[(s+2)%4]));G.hands=nh;G.phase='play';G.dl=Date.now()+TURN_MS;lg(G,'Échange fait. C’est parti !')}}
  else if(a.t=='play'&&G.phase=='play'&&G.turn==a.seat){const card=G.seven?'7x':a.card;if(!G.seven&&!G.hands[a.seat].includes(a.card))return;
-  if(!legal(G,a.seat,card).some(m=>JSON.stringify(m)==JSON.stringify(a.m)))return;
+  if(!legal(G,a.seat,card).some(m=>canon(m)==canon(a.m)))return;
   if(!G.seven){G.hands[a.seat]=G.hands[a.seat].filter(c=>c!=a.card);G.disc.push(a.card)}
   HIST.push(CN[a.seat]+' · '+(G.seven?'7 (suite)':a.card)+' — '+mvLabel(a.m));if(HIST.length>800)HIST.shift();doMove(G,a.seat,a.m,card);if(!G.seven)endTurn(G);else G.dl=Date.now()+TURN_MS}
  else if(a.t=='discard'&&G.phase=='play'&&G.turn==a.seat&&!G.seven){const h=G.hands[a.seat];if(!h.includes(a.card)||h.some(c=>legal(G,a.seat,c).length))return;
