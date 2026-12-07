@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Petits Chevaux Canadiens</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#c0562f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Petits Chevaux">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f4f1ea;--card:#fffdf8;--text:#2a2622;--line:#b9b2a5;--acc:#c0562f;--mut:#756e63}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1916;--card:#26231f;--text:#efe9df;--line:#5a544a;--acc:#e8825a;--mut:#a39b8d}}
+:root[data-theme="dark"]{--bg:#1b1916;--card:#26231f;--text:#efe9df;--line:#5a544a;--acc:#e8825a;--mut:#a39b8d}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+#app{max-width:560px;margin:0 auto;padding:12px}
+h1{font-size:22px;margin:4px 0 10px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+button,input,select{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+button{cursor:pointer}button.p{background:var(--acc);color:#fff;border-color:var(--acc)}
+button:disabled{opacity:.45}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.mut{color:var(--mut);font-size:14px}
+svg{width:100%;height:auto;display:block}
+.hand{display:flex;gap:6px;flex-wrap:wrap}
+.cd{min-width:48px;padding:8px 6px;font-weight:700;font-size:17px;text-align:center}
+.cd.sel{outline:3px solid var(--acc)}
+.red{color:#d33}
+.mvs{max-height:190px;overflow:auto;display:flex;flex-direction:column;gap:5px}
+.mvs button{text-align:left;padding:7px 10px}
+.log{font-size:13px;color:var(--mut)}
+details{margin-top:6px}
+.sw{width:38px;height:38px;border-radius:50%;padding:0;border:3px solid transparent;box-shadow:inset 0 0 0 2px #fff6}
+.sw.on{border-color:var(--text)}.sw:disabled{opacity:.2;cursor:not-allowed}
+.th.on,.shb.on{outline:3px solid var(--acc)}.th{min-width:84px}
+.pv svg{max-width:300px;margin:6px auto}
+label.row{cursor:pointer}
+.tier{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:700;font-size:13px}
+.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--acc)}
+table.t{width:100%;border-collapse:collapse}.t td{padding:7px 4px;border-bottom:1px solid var(--line);font-size:14px}
+.gl{width:100%;text-align:left;display:block;margin-bottom:6px}
+.ic{width:50px;height:50px;border-radius:50%;padding:0;overflow:hidden;display:flex;align-items:center;justify-content:center;flex:none}
+.avg{display:flex;gap:6px;flex-wrap:wrap}.avg button{width:48px;height:48px;border-radius:50%;padding:0;font-size:26px;border:3px solid transparent}.avg button.on{border-color:var(--acc)}
+.av{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;vertical-align:middle;flex:none}
+.strip{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.pl{border:2px solid;border-radius:10px;padding:3px 8px;font-size:13px;background:var(--card)}.pl.cur{background:var(--acc);color:#fff}.pl.cur .mut{color:#fff}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.myturn{outline:3px solid var(--acc)}.warn{color:#c0392b;font-weight:600}
+@keyframes pl{50%{opacity:.35}}.pulse{animation:pl 1s infinite}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const CARDS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'],SUITS=['♠','♥','♦','♣'];
+const PAL=[{n:'Rouge',c:'#e5484d'},{n:'Bleu',c:'#2b6fe0'},{n:'Vert',c:'#2fa66a'},{n:'Violet',c:'#8e4fd6'},{n:'Orange',c:'#f28c1b'},{n:'Jaune',c:'#f0d21f',d:1},{n:'Rose',c:'#ec5aa8'},{n:'Turquoise',c:'#19b8c4'},{n:'Marron',c:'#8a5a3b'},{n:'Noir',c:'#2b2f3a'}];
+const COL=PAL.slice(0,4).map(x=>x.c),CN=PAL.slice(0,4).map(x=>x.n),TC=['#fff','#fff','#fff','#fff'];
+const THEMES={papier:{n:'Papier',bg:'#f1ece0',cell:'#fffdf8',line:'#b9b2a5',ink:'#2a2622',hm:.16},bois:{n:'Bois',bg:'#d9b88a',cell:'#f3e1c3',line:'#8a6a3f',ink:'#3a2a14',hm:.3},ocean:{n:'Océan',bg:'#cfe8f3',cell:'#f4fbff',line:'#6aa0ba',ink:'#10324a',hm:.25},nuit:{n:'Nuit',bg:'#1d2433',cell:'#2c3650',line:'#6a7ba3',ink:'#eef2ff',hm:.35},menthe:{n:'Menthe',bg:'#dff1e4',cell:'#fbfffb',line:'#7fb28d',ink:'#143222',hm:.22}};
+let P={theme:'papier',shape:'rd',nums:false,stair:5};
+try{Object.assign(P,JSON.parse(localStorage.getItem('pcc-prefs')||'{}'))}catch(e){}
+const saveP=()=>{try{localStorage.setItem('pcc-prefs',JSON.stringify(P))}catch(e){}};
+function seatCols(g){const used=new Set(g.players.filter(p=>p&&p.color!=null).map(p=>p.color));let f=0;return g.players.map(p=>{if(p&&p.color!=null)return p.color;while(used.has(f))f++;used.add(f);return f})}
+function syncColors(g){const cs=g?seatCols(g):[0,1,2,3];cs.forEach((k,o)=>{COL[o]=PAL[k].c;CN[o]=PAL[k].n;TC[o]=PAL[k].d?'#222':'#fff'})}
+const guestId=()=>{try{let u=localStorage.getItem('pcc-guest');if(!u){u=Math.random().toString(36).slice(2,10);localStorage.setItem('pcc-guest',u)}return u}catch(e){return Math.random().toString(36).slice(2,10)}};
+let uid=guestId();
+const TIERS=[{n:'Bronze',c:'#b0713b',t:'#fff'},{n:'Fer',c:'#7b8591',t:'#fff'},{n:'Argent',c:'#c5ccd6',t:'#222'},{n:'Or',c:'#e3b23c',t:'#222'},{n:'Platine',c:'#3fb8bf',t:'#fff'},{n:'Diamant',c:'#5b8cff',t:'#fff'},{n:'Master',c:'#b24bd6',t:'#fff'}];
+const tierOf=pts=>Math.min(6,Math.floor(pts/100)),tierPill=pts=>{const t=TIERS[tierOf(pts)];return`<span class="tier" style="background:${t.c};color:${t.t}">${t.n}${tierOf(pts)==6?' ✦':''}</span>`};
+let HIST=[],user=null,me=null,prof=null,view='',rankData=null,gamesData=null,detail=null,lastRes=null,settled=new Set(),unsubs=[],leaving=false,db=null,G=null,H=null,isHost=false,code='',myName='',showCust=false,err='',sel=-1,giveSel=[],hl=null,botTimer=null,seen=new Set();
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rank=c=>c.slice(0,-1),shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+/* ---------- logique ---------- */
+function newGame(S){return{v:0,phase:'lobby',ranked:true,proc:[],dl:0,N:68,S:S,players:[null,null,null,null],pawns:[0,1,2,3].map(()=>[-1,-1,-1,-1]),pieu:[0,1,2,3].map(()=>[0,0,0,0]),hands:[[],[],[],[]],deck:[],disc:[],turn:0,give:[null,null,null,null],seven:null,log:[],winner:null}}
+const Qn=G=>G.N/4,absOf=(G,o,p)=>(o*Qn(G)+p)%G.N;
+const home=(G,o)=>G.pawns[o].every(p=>p>G.N);
+function ctrl(G,s){if(!home(G,s))return s;const a=(s+2)%4;return home(G,a)?null:a}
+function occ(G,c){const r=[];for(let o=0;o<4;o++)for(let i=0;i<4;i++){const p=G.pawns[o][i];if(p>=0&&p<=G.N&&absOf(G,o,p)==c)r.push({o,i})}return r}
+function fwd(G,o,i,d,seven){const p=G.pawns[o][i],N=G.N,end=p+d;if(end>N+G.S)return null;const cap=[];
+ for(let q=p+1;q<=end;q++){
+  if(q>N){if(q==end&&G.pawns[o].some((x,k)=>k!=i&&x==q))return null;continue}
+  for(const x of occ(G,absOf(G,o,q))){if(x.o==o&&x.i==i)continue;if(G.pieu[x.o][x.i])return null;
+   if(seven)cap.push(x);else if(q==end){if(x.o%2==o%2)return null;cap.push(x)}}}
+ return cap}
+function back(G,o,i){const p=G.pawns[o][i],N=G.N,cap=[];
+ for(let s=1;s<=4;s++){const q=(p-s+N)%N;for(const x of occ(G,absOf(G,o,q))){if(x.o==o&&x.i==i)continue;if(G.pieu[x.o][x.i])return null;
+  if(s==4){if(x.o%2==o%2)return null;cap.push(x)}}}
+ return cap}
+function legal(G,seat,card){const r=rank(card),res=[],o=ctrl(G,seat);if(o==null)return res;const rem=G.seven?G.seven.rem:7;
+ for(let i=0;i<4;i++){const p=G.pawns[o][i];
+  if(p==-1){if((r=='A'||r=='K')&&!occ(G,absOf(G,o,0)).some(x=>x.o%2==o%2))res.push({o,i,k:'out'});continue}
+  const ds=r=='A'?[1]:r=='K'?[13]:r=='Q'?[12]:r=='7'?Array.from({length:rem},(_,x)=>x+1):(r=='J'||r=='4')?[]:[+r];
+  for(const d of ds)if(fwd(G,o,i,d,r=='7'))res.push({o,i,k:'fwd',d});
+  if(r=='4'&&p<=G.N&&back(G,o,i))res.push({o,i,k:'back'});
+  if(r=='J'&&p<G.N)for(let o2=0;o2<4;o2++)for(let j=0;j<4;j++){const q=G.pawns[o2][j];if((o2==o&&j==i)||q<0||q>=G.N)continue;if(G.pieu[o2][j]&&o2!=seat)continue;res.push({o,i,k:'swap',o2,j})}}
+ return res}
+const sendHome=(G,x)=>{G.pawns[x.o][x.i]=-1;G.pieu[x.o][x.i]=0};
+function lg(G,t){HIST.push(t);if(HIST.length>800)HIST.shift();G.log.push(t);if(G.log.length>6)G.log.shift()}
+function deal(G){if(G.deck.length<28){G.deck=shuffle(G.deck.concat(G.disc));G.disc=[]}for(let s=0;s<4;s++)G.hands[s]=G.deck.splice(0,7);G.phase='exchange';G.dl=Date.now()+EXCH_MS;G.give=[null,null,null,null];lg(G,'Nouvelle donne : échangez 2 cartes avec votre allié.')}
+function doMove(G,seat,m,card){const o=m.o,P=G.pawns,nm=`${CN[seat]}`;let caps=[];
+ if(m.k=='out'){occ(G,absOf(G,o,0)).forEach(x=>{sendHome(G,x);caps.push(x)});P[o][m.i]=0;G.pieu[o][m.i]=1}
+ else if(m.k=='fwd'){const c=fwd(G,o,m.i,m.d,rank(card)=='7');c.forEach(x=>{sendHome(G,x);caps.push(x)});P[o][m.i]+=m.d;G.pieu[o][m.i]=0}
+ else if(m.k=='back'){const c=back(G,o,m.i);c.forEach(x=>{sendHome(G,x);caps.push(x)});P[o][m.i]=(P[o][m.i]-4+G.N)%G.N;G.pieu[o][m.i]=0}
+ else{const a=absOf(G,o,P[o][m.i]),b=absOf(G,m.o2,P[m.o2][m.j]);P[o][m.i]=(b-o*Qn(G)+G.N)%G.N;P[m.o2][m.j]=(a-m.o2*Qn(G)+G.N)%G.N;G.pieu[o][m.i]=0;G.pieu[m.o2][m.j]=0}
+ if(caps.length)lg(G,`${nm} renvoie à la maison : ${caps.map(x=>CN[x.o]+' #'+(x.i+1)).join(', ')}`);
+ if(rank(card)=='7'&&m.k=='fwd'){G.seven={rem:(G.seven?G.seven.rem:7)-m.d};if(G.seven.rem<=0||!legal(G,seat,'7x').length)G.seven=null}}
+function winner(G){for(const t of[0,1])if(home(G,t)&&home(G,t+2))return t;return null}
+function endTurn(G){const w=winner(G);if(w!=null){G.phase='over';G.dl=0;G.winner=w;G.gid=(code||'L')+Date.now().toString(36);const tm=[0,1].map(t=>G.players.some((p,s)=>p&&!p.bot&&s%2==t));G.rated=!!G.ranked&&tm[0]&&tm[1];return}G.turn=(G.turn+1)%4;G.dl=Date.now()+TURN_MS;if(G.hands.every(h=>!h.length))deal(G)}
+/* ---------- hôte ---------- */
+const TURN_MS=45000,EXCH_MS=60000;
+const lastHW={};let pend=null,privHand=null,hostTimer=null,vid=null,prevPos=null,selPawn=null,tapOn=false,fxV=-1,fxMine=false,fxOver='',fxLast='',sndOn=true,AC=null;
+try{sndOn=localStorage.getItem('pcc-snd')!='0'}catch(e){}
+const isPriv=p=>!!(p&&(p.bot||p.vid));
+function pub(g){const c=JSON.parse(JSON.stringify(g));delete c.deck;delete c.disc;delete c.proc;c.hands=g.hands.map((h,i)=>isPriv(g.players[i])?h.map(()=>'?'):h);c.give=g.give.map((x,i)=>x?(isPriv(g.players[i])?[1,1]:x):null);return c}
+const myHand=()=>{const s=mySeat();if(!G||s<0)return[];if(isHost)return G.hands[s]||[];const h=G.hands[s]||[];return h.length&&h[0]==='?'?(privHand||[]):h};
+function rematch(G){G.pawns=[0,1,2,3].map(()=>[-1,-1,-1,-1]);G.pieu=[0,1,2,3].map(()=>[0,0,0,0]);G.hands=[[],[],[],[]];G.give=[null,null,null,null];G.seven=null;G.winner=null;delete G.gid;delete G.saved;delete G.rated;G.turn=(G.turn+1)%4;G.log=[];G.deck=[];G.disc=[];HIST=[];G.players.forEach(p=>{if(p){p.miss=0;p.auto=0}});SUITS.forEach(su=>CARDS.forEach(c=>G.deck.push(c+su)));shuffle(G.deck);deal(G)}
+const canon=m=>JSON.stringify(Object.keys(m||{}).sort().map(k=>[k,m[k]]));
+function act(a){const G=H;if(!G)return;syncColors(G);const pl=G.players[a.seat];
+ if(a.t=='join'){if(G.phase!='lobby'||G.players.some(p=>p&&p.uid==a.uid))return;const s=G.players.findIndex(p=>!p);if(s<0)return;const us=new Set(G.players.filter(p=>p).map(p=>p.color));let f=0;while(us.has(f))f++;G.players[s]={uid:a.uid,name:String(a.name||'Joueur').slice(0,16),color:f,vid:a.vid||null,pts:typeof a.pts=='number'?a.pts:null}}
+ else if(!pl||!(pl.uid===a.uid||(a.bot&&isHost)))return;
+ else if(a.t=='color'&&G.phase=='lobby'){if(!(a.c>=0&&a.c<10)||G.players.some((p,s)=>p&&s!=a.seat&&p.color===a.c))return;pl.color=a.c}
+ else if(a.t=='rematch'&&G.phase=='over'&&a.uid===uid){rematch(G)}
+ else if(a.t=='give'&&G.phase=='exchange'&&!G.give[a.seat]){const [x,y]=a.idx;const h=G.hands[a.seat];if(x==y||!h[x]||!h[y])return;G.give[a.seat]=[h[x],h[y]];
+  if(G.give.every(g=>g)){const nh=G.hands.map((h,s)=>h.filter(c=>!G.give[s].includes(c)).concat(G.give[(s+2)%4]));G.hands=nh;G.phase='play';G.dl=Date.now()+TURN_MS;lg(G,'Échange fait. C’est parti !')}}
+ else if(a.t=='play'&&G.phase=='play'&&G.turn==a.seat){const card=G.seven?'7x':a.card;if(!G.seven&&!G.hands[a.seat].includes(a.card))return;
+  if(!legal(G,a.seat,card).some(m=>canon(m)==canon(a.m)))return;
+  if(!G.seven){G.hands[a.seat]=G.hands[a.seat].filter(c=>c!=a.card);G.disc.push(a.card)}
+  HIST.push(CN[a.seat]+' · '+(G.seven?'7 (suite)':a.card)+' — '+mvLabel(a.m));if(HIST.length>800)HIST.shift();doMove(G,a.seat,a.m,card);if(!G.seven)endTurn(G);else G.dl=Date.now()+TURN_MS}
+ else if(a.t=='discard'&&G.phase=='play'&&G.turn==a.seat&&!G.seven){const h=G.hands[a.seat];if(!h.includes(a.card)||h.some(c=>legal(G,a.seat,c).length))return;
+  G.hands[a.seat]=h.filter(c=>c!=a.card);G.disc.push(a.card);lg(G,`${CN[a.seat]} défausse une carte.`);endTurn(G)}
+ else return;
+ if(pl&&!a.bot&&a.t!='join'&&(pl.miss||pl.auto)){pl.miss=0;pl.auto=0}
+ commit()}
+function saveGame(){if(!db)return;const g=H;db.doc('games/'+g.gid).set({gid:g.gid,ts:Date.now(),room:code,uids:g.players.filter(p=>p&&!p.bot).map(p=>p.uid),pl:JSON.stringify(g.players.map(p=>({n:p.name,c:p.color,b:p.bot?1:0,u:p.bot?null:p.uid}))),winner:g.winner,rated:g.rated?1:0,pawns:JSON.stringify(g.pawns),pieu:JSON.stringify(g.pieu),S:g.S,N:g.N,hist:HIST.join('\n')}).catch(()=>{})}
+function persistHost(){try{localStorage.setItem('pcc-host',JSON.stringify({code,s:JSON.stringify(H),hist:HIST.slice(-300)}))}catch(e){}}
+function commit(){if(H.phase=='over'&&!H.saved){H.saved=1;saveGame()}H.v++;G=H;
+ if(db&&code){H.players.forEach((p,i)=>{if(p&&p.vid&&!p.bot){const sig=code+'|'+JSON.stringify(H.hands[i]);if(lastHW[p.vid]===sig)return;lastHW[p.vid]=sig;db.doc('hands/'+p.vid).set({h:H.hands[i],v:H.v,r:code}).catch(()=>{delete lastHW[p.vid];if(p.vid&&p.vid!==vid){p.vid=null;setTimeout(()=>{if(H&&isHost)commit()},0)}})}});
+  db.doc('rooms/'+code).set({s:JSON.stringify(pub(H)),h:uid}).catch(e=>{err='Erreur de sauvegarde : '+(e.message||e.code);render()})}
+ persistHost();render();schedule()}
+function schedule(){if(!isHost||!H)return;clearTimeout(botTimer);botTimer=null;clearTimeout(hostTimer);hostTimer=null;const g=H;
+ if(g.phase=='exchange'){const need=g.players.map((p,i)=>p&&!g.give[i]?i:-1).filter(i=>i>=0);if(!need.length)return;
+  const bs=need.filter(i=>g.players[i].bot||g.players[i].auto),hs=need.filter(i=>!g.players[i].bot&&!g.players[i].auto);
+  if(bs.length)botTimer=setTimeout(()=>{botTimer=null;bs.forEach(i=>{if(H.phase=='exchange'&&!H.give[i]){const ix=shuffle([0,1,2,3,4,5,6]);act({t:'give',seat:i,idx:[ix[0],ix[1]],bot:1})}})},700);
+  if(hs.length)hostTimer=setTimeout(()=>{hostTimer=null;hs.forEach(i=>{const p=H.players[i];if(H.phase=='exchange'&&!H.give[i]){p.miss=(p.miss||0)+1;if(p.miss>=2)p.auto=1;const ix=shuffle([0,1,2,3,4,5,6]);act({t:'give',seat:i,idx:[ix[0],ix[1]],bot:1})}})},Math.max(500,g.dl-Date.now()))}
+ else if(g.phase=='play'){const p=g.players[g.turn];if(!p)return;
+  if(p.bot||p.auto)botTimer=setTimeout(()=>{botTimer=null;botMove()},p.bot?800:500);
+  else hostTimer=setTimeout(()=>{hostTimer=null;if(H.phase=='play'){const q=H.players[H.turn];q.miss=(q.miss||0)+1;if(q.miss>=2)q.auto=1;lg(H,CN[H.turn]+' a tardé : coup automatique.');botMove(true)}},Math.max(500,g.dl-Date.now()))}}
+function scoreMove(g,s,c,m){const o=m.o,r=rank(c),N=g.N,Q=N/4,T=s%2,pawn=g.pawns[o][m.i];let sc=Math.random()*2;
+ const threat=np=>{if(np>N)return 0;const a=absOf(g,o,np);let n=0;for(let x=0;x<4;x++){if(x%2==T)continue;for(let j=0;j<4;j++){const q=g.pawns[x][j];if(q<0||q>N)continue;const d=(a-absOf(g,x,q)+N)%N;if(d>=1&&d<=13)n++}}return n};
+ if(m.k=='out')sc+=60;
+ else if(m.k=='fwd'){const cp=fwd(g,o,m.i,m.d,r=='7')||[],np=pawn+m.d;
+  cp.forEach(x=>{const pr=g.pawns[x.o][x.i];sc+=x.o%2==T?-(30+pr*.8):(20+pr*.8)});
+  sc+=m.d*.9;if(np>N)sc+=35;else if(np==N)sc+=22;else sc+=np*.15;
+  if((r=='A'||r=='K')&&g.pawns[o].includes(-1)&&m.d<13)sc-=18;
+  sc-=threat(np)*3-threat(pawn)*1.5}
+ else if(m.k=='back'){sc+=pawn<=3?45:-10;(back(g,o,m.i)||[]).forEach(x=>{sc+=x.o%2==T?-30:18})}
+ else{const a=absOf(g,o,pawn),b=absOf(g,m.o2,g.pawns[m.o2][m.j]),np=(b-o*Q+N)%N,p2=g.pawns[m.o2][m.j],np2=(a-m.o2*Q+N)%N;sc+=(np-pawn)*.7;sc+=(m.o2%2==T)?(np2-p2)*.7:(p2-np2)*.7-3}
+ return sc}
+function botMove(force){const g=H,s=g.turn,p=g.players[s];if(g.phase!='play'||!p||!(p.bot||p.auto||force))return;let opts=[];
+ const cards=g.seven?['7x']:g.hands[s];cards.forEach(c=>legal(g,s,c).forEach(m=>opts.push({c,m,sc:scoreMove(g,s,c,m)})));
+ if(!opts.length){if(g.seven){g.seven=null;endTurn(g);commit();return}const h=g.hands[s];if(!h.length)return;act({t:'discard',seat:s,card:h[0],bot:1});return}
+ opts.sort((a,b)=>b.sc-a.sc);act({t:'play',seat:s,card:opts[0].c,m:opts[0].m,bot:1})}
+function send(a){a.seat=mySeat();a.uid=uid;if(isHost)act(a);else db&&db.collection('rooms/'+code+'/actions').add({...a,ts:Date.now()}).catch(e=>{err=e.message||e.code;render()})}
+const mySeat=()=>G?G.players.findIndex(p=>p&&p.uid==uid):-1;
+/* ---------- salle ---------- */
+const markRoom=()=>{try{localStorage.setItem('pcc-room',JSON.stringify({code,host:isHost}))}catch(e){}};
+const clearRoom=()=>{try{localStorage.removeItem('pcc-room');localStorage.removeItem('pcc-host')}catch(e){}};
+function subscribeActions(){unsubs.push(db.collection('rooms/'+code+'/actions').onSnapshot(sn=>{const ch=sn.docChanges().filter(c=>c.type=='added'&&!seen.has(c.doc.id)).map(c=>({id:c.doc.id,...c.doc.data()})).sort((a,b)=>a.ts-b.ts);
+ ch.forEach(a=>{seen.add(a.id);H.proc=H.proc||[];if(H.proc.includes(a.id))return;H.proc.push(a.id);if(H.proc.length>500)H.proc.shift();act(a)})},e=>{err=e.message;render()}))}
+async function createRoom(){err='';if(db&&!fbUser){err='Connexion au serveur en cours… réessaie dans un instant.';return render()}H=newGame(4);isHost=true;H.players[0]={uid,name:myName,color:0,vid,pts:prof?prof.pts:null};HIST=[];
+ if(db){code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
+  try{await db.doc('rooms/'+code).set({s:JSON.stringify(pub(H)),h:uid});subscribeActions()}
+  catch(e){err='Multijoueur indisponible ('+(e.message||e.code)+'). Partie locale.';code=''}}
+ markRoom();commit()}
+function quickPlay(){err='';H=newGame(4);isHost=true;code='';H.players[0]={uid,name:myName||'Joueur',color:0,vid:null,pts:prof?prof.pts:null};HIST=[];markRoom();start()}
+async function joinRoom(c,res){err='';c=(c||'').trim().toUpperCase();if(!db){err='Multijoueur indisponible ici.';return render()}if(!fbUser){err='Connexion au serveur en cours… réessaie dans un instant.';return render()}
+ try{const ref=db.doc('rooms/'+c),sn=await ref.get();if(!sn.exists){if(res)clearRoom();else err='Salle introuvable.';return render()}code=c;isHost=false;
+  unsubs.push(ref.onSnapshot(x=>{if(x.exists){G=JSON.parse(x.data().s);render()}}));
+  if(vid)unsubs.push(db.doc('hands/'+vid).onSnapshot(x=>{privHand=x.exists&&x.data().r==c?x.data().h:null;render()}));
+  markRoom();
+  if(!res)await db.collection('rooms/'+c+'/actions').add({t:'join',uid,name:myName,vid,pts:prof?prof.pts:null,ts:Date.now()})}catch(e){err='Impossible de rejoindre : '+(e.message||e.code);render()}}
+async function resume(){let r=null;try{r=JSON.parse(localStorage.getItem('pcc-room')||'null')}catch(e){}if(!r)return;
+ if(r.host){let h=null;try{h=JSON.parse(localStorage.getItem('pcc-host')||'null')}catch(e){}if(!h||(h.code||'')!==(r.code||'')){clearRoom();return}
+  try{H=JSON.parse(h.s)}catch(e){clearRoom();H=null;return}HIST=h.hist||[];isHost=true;code=h.code||'';
+  if(code){if(!db){clearRoom();H=null;isHost=false;code='';return}subscribeActions()}
+  commit()}
+ else if(r.code)await joinRoom(r.code,true)}
+function start(){const g=H,cols=seatCols(g);g.players=g.players.map((p,i)=>p||{bot:1,name:'Bot '+PAL[cols[i]].n,color:cols[i]});syncColors(g);g.deck=[];SUITS.forEach(su=>CARDS.forEach(c=>g.deck.push(c+su)));shuffle(g.deck);deal(g);commit()}
+async function settle(){const g=G;if(settled.has(g.gid))return;settled.add(g.gid);const s=mySeat();if(s<0)return;if((prof.applied||[]).includes(g.gid))return;
+ const win=s%2==g.winner,d=g.rated?(win?15:-5):0,old=prof.pts,np=Math.max(0,old+d);
+ prof={...prof,pts:np,w:prof.w+(g.rated&&win?1:0),l:prof.l+(g.rated&&!win?1:0),st:g.rated?(win?(prof.st||0)+1:0):(prof.st||0),bt:Math.max(prof.bt||0,g.rated&&win?(prof.st||0)+1:0),applied:(prof.applied||[]).concat(g.gid).slice(-40)};
+ lastRes={gid:g.gid,win,rated:g.rated,d:np-old,old,np};
+ try{await db.doc('players/'+uid).set(prof)}catch(e){err='Score non enregistré : '+(e.message||e.code)}render()}
+const resHTML=g=>{if(!lastRes||lastRes.gid!=g.gid)return'';const r=lastRes,a=tierOf(r.old),b=tierOf(r.np);return`<p>${r.rated?(r.win?'Victoire':'Défaite')+' : '+(r.d>=0?'+':'')+r.d+' pts':'Partie amicale : aucun point.'} → ${tierPill(r.np)} ${b>a?'⬆ Promotion !':b<a?'⬇ Rétrogradation':''}</p>`};
+const mailOk=e=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+const AVE=['🐴','🦄','👑','⭐','🔥','🌈','🐺','🦊','🐱','🚀','🎲','🏆'],AVC=['#f4c27a','#c9a7f0','#f7d86b','#ffe08a','#ffb199','#a8dcf5','#b7c0cc','#ffc58f','#f6c9d8','#b8c9ff','#c6e7b8','#f2d27c'];
+const SIL='<svg viewBox="0 0 64 64" width="100%" height="100%"><ellipse cx="32" cy="20" rx="10" ry="12" fill="currentColor"/><path d="M10 60c0-15 9-21 22-21s22 6 22 21z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg>';
+function avHTML(a,sz){a=a||'';if(/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(a))return`<span class="av" style="width:${sz}px;height:${sz}px"><img src="${a}" alt="" style="width:100%;height:100%;object-fit:cover"></span>`;
+ if(/^p:\d+$/.test(a)){const k=+a.slice(2)%12;return`<span class="av" style="width:${sz}px;height:${sz}px;background:${AVC[k]};font-size:${sz*.6}px">${AVE[k]}</span>`}
+ return`<span class="av" style="width:${sz}px;height:${sz}px;padding:${sz*.12}px">${SIL}</span>`}
+let saveMsg='';
+async function saveProf(){if(!(db&&acct&&prof))return;saveMsg='Enregistrement…';try{await db.doc('players/'+uid).set(prof);saveMsg='✓ Enregistré';err=''}catch(e){saveMsg='';err='Enregistrement refusé ('+(e.code||e.message)+'). '+(e.code=='not_granted'||e.code=='permission_denied'||/grant|permission|denied/i.test(e.message||'')?'Ton accès à cette page est en lecture seule : demande l’accès « Contributeur » au propriétaire.':'Réessaie dans un instant.')}render();setTimeout(()=>{if(saveMsg=='✓ Enregistré'){saveMsg='';render()}},2500)}
+function pickPhoto(f){if(!f)return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=96;const x=c.getContext('2d'),m=Math.min(im.width,im.height);x.drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,96,96);avPend=c.toDataURL('image/jpeg',.8)}catch(e){err='Photo impossible à utiliser.'}render()};im.onerror=()=>{err='Image illisible.';render()};im.src=rd.result};rd.readAsDataURL(f)}
+let showAcc=false,avPend=null,myAv='';
+try{myAv=localStorage.getItem('pcc-av')||''}catch(e){}
+const curAv=()=>(prof&&prof.av)||myAv||'';
+async function applyAv(){if(avPend==null)return;const v=avPend;myAv=v;try{localStorage.setItem('pcc-av',v)}catch(e){}avPend=null;
+ if(prof&&acct){if(v)prof.av=v;else delete prof.av;await saveProf()}else{saveMsg='✓ Icône validée';render();setTimeout(()=>{saveMsg='';render()},2500)}}
+function avPicker(){const sel=avPend!=null?avPend:curAv();return`<div class="box"><b>🖼️ Mon icône</b><div class="row">${avHTML(sel,64)}<span class="mut">${avPend!=null?'Aperçu : appuie sur Valider pour l’appliquer.':'Icône actuelle'}</span></div><div class="avg">${AVE.map((e,k)=>`<button class="${sel=='p:'+k?'on':''}" data-av="${k}" style="background:${AVC[k]}" aria-label="Icône ${k+1}">${e}</button>`).join('')}</div><div class="row"><button id="avpick">📷 Photo de mon appareil</button><button id="avrm">Icône par défaut</button><input type="file" id="avf" accept="image/*" style="display:none"></div><div class="row"><button class="p" id="avok" ${avPend==null?'disabled':''}>✓ Valider</button><button id="avno" ${avPend==null?'disabled':''}>Annuler</button></div>${saveMsg?`<p class="mut">${esc(saveMsg)}</p>`:''}${err&&acct?`<p>${esc(err)}</p>`:''}<p class="mut">${acct?'Ton icône est enregistrée avec ton compte.':'Sans compte, l’icône est gardée sur cet appareil seulement.'}</p></div>`}
+let accMode='login',accEmail='',accPseudo='',acct=null,busy=false,accInfo='',auth=null,fbUser=null;
+const FRERR={'auth/email-already-in-use':'Cette adresse a déjà un compte : connecte-toi.','auth/invalid-email':'Adresse mail invalide.','auth/weak-password':'Mot de passe trop court (6 caractères minimum).','auth/wrong-password':'Mot de passe incorrect.','auth/invalid-credential':'Adresse ou mot de passe incorrect.','auth/user-not-found':'Aucun compte pour cette adresse.','auth/too-many-requests':'Trop d’essais : réessaie plus tard.','auth/network-request-failed':'Pas de connexion internet.','permission-denied':'Action refusée par le serveur.'};
+const fe=e=>FRERR[e&&e.code]||('Erreur : '+((e&&(e.message||e.code))||'inconnue'));
+function onUser(u){fbUser=u;
+ if(!u){acct=null;prof=null;vid=null;if(auth)auth.signInAnonymously().catch(e=>{err='Connexion invité impossible ('+(e.code||e.message)+'). Active « Anonyme » dans Firebase Authentication.';render()});return}
+ uid=u.uid;vid=u.uid;
+ if(u.isAnonymous){acct=null;prof=null;render();return}
+ acct={email:u.email,id:u.uid,verified:u.emailVerified};
+ db.doc('players/'+uid).get().then(sn=>{if(sn.exists){prof=sn.data();myName=prof.name}render()}).catch(e=>{err=fe(e);render()})}
+async function submitAccount(){if(busy||!auth)return;accEmail=(($('em')||{}).value||'').trim().toLowerCase();const pw=($('pw')||{}).value||'';accPseudo=(($('pseudo')||{}).value||'').trim().slice(0,16);accInfo='';
+ if(!mailOk(accEmail)){err='Adresse mail invalide.';return render()}if(pw.length<6){err='Mot de passe : 6 caractères minimum.';return render()}
+ busy=true;err='';try{
+  if(accMode=='create'){if(!accPseudo){err='Choisis un pseudo.';busy=false;return render()}
+   const cred=await auth.createUserWithEmailAndPassword(accEmail,pw);try{await cred.user.sendEmailVerification()}catch(e){}
+   const np={name:accPseudo,pts:0,w:0,l:0,applied:[],t:Date.now()};await db.doc('players/'+cred.user.uid).set(np);prof=np;myName=accPseudo;acct={email:cred.user.email,id:cred.user.uid,verified:false};accInfo='Compte créé ! Un mail de confirmation t’a été envoyé.'}
+  else await auth.signInWithEmailAndPassword(accEmail,pw);
+  accPseudo=''}catch(e){err=fe(e)}busy=false;render()}
+async function resetPw(){if(!auth)return;const em=(($('em')||{}).value||accEmail||'').trim();if(!mailOk(em)){err='Saisis ton adresse mail ci-dessus.';return render()}
+ try{await auth.sendPasswordResetEmail(em);err='';accInfo='Mail de réinitialisation envoyé à '+em+'.'}catch(e){err=fe(e)}render()}
+async function resendVerif(){try{await auth.currentUser.sendEmailVerification();accInfo='Mail de confirmation renvoyé.'}catch(e){err=fe(e)}render()}
+function logout(){accMode='login';accInfo='';if(auth)auth.signOut();else{acct=null;prof=null}render()}
+async function openRank(){view='rank';rankData=null;render();try{const sn=await db.collection('players').orderBy('pts','desc').limit(50).get();rankData=sn.docs.map(d=>({id:d.id,...d.data()}))}catch(e){rankData=[];err=e.message||e.code}render()}
+async function openGames(){view='games';gamesData=null;render();try{const sn=await db.collection('games').where('uids','array-contains',uid).get();gamesData=sn.docs.map(d=>d.data()).sort((a,b)=>b.ts-a.ts).slice(0,50)}catch(e){gamesData=[];err=e.message||e.code}render()}
+function accountHTML(){
+ if(!db)return'<div class="box"><b>Compte</b><p class="mut">Mode hors-ligne : parties contre des bots uniquement. (Le serveur n’est pas configuré ou injoignable.)</p></div>';
+ if(!acct)return`<div class="box"><div class="row"><button class="${accMode=='login'?'p':''}" id="am-l">Se connecter</button><button class="${accMode=='create'?'p':''}" id="am-c">Créer un compte</button></div>
+  <div class="row"><input id="em" type="email" placeholder="Adresse mail" value="${esc(accEmail)}" autocomplete="email" style="flex:1"></div>
+  ${accMode=='create'?`<div class="row"><input id="pseudo" maxlength="16" placeholder="Pseudo public" value="${esc(accPseudo)}"></div>`:''}
+  <div class="row"><input id="pw" type="password" placeholder="Mot de passe (6 caractères min.)" autocomplete="${accMode=='create'?'new-password':'current-password'}"></div>
+  <div class="row"><button class="p" id="acsub">${accMode=='create'?'Créer mon compte':'Connexion'}</button></div>
+  ${accMode=='login'?'<div class="row"><button id="pwreset">Mot de passe oublié ?</button></div>':''}
+  <p class="mut">L’adresse sert d’identifiant et n’est jamais affichée aux autres joueurs. Un mail de confirmation est envoyé à la création du compte.</p>${accInfo?`<p>${esc(accInfo)}</p>`:''}${err?`<p>${esc(err)}</p>`:''}</div>`;
+ if(!prof)return'<div class="box"><b>Compte</b><p class="mut">Profil introuvable.</p><button id="lgout">Se déconnecter</button></div>';
+ const i=tierOf(prof.pts);return`<div class="box"><div class="row">${avHTML(curAv(),46)}<b>${esc(prof.name)}</b>${tierPill(prof.pts)}</div>${i<6?`<div class="bar"><i style="width:${prof.pts%100}%"></i></div><p class="mut">${prof.pts%100}/100 avant ${TIERS[i+1].n}</p>`:'<p class="mut">Niveau maximum atteint ✦</p>'}<p class="mut">${prof.pts} pts · ${prof.w} victoires · ${prof.l} défaites<br>🔥 Série : ${prof.st||0} (record ${prof.bt||0})<br>Compte : ${esc(acct.email)} ${acct.verified?'✔ vérifié':'⚠ non vérifié'}</p>${acct.verified?'':'<div class="row"><button id="rsv">Renvoyer le mail de confirmation</button></div>'}${accInfo?`<p>${esc(accInfo)}</p>`:''}<div class="row"><button id="vrank">🏆 Classement</button><button id="vgames">📜 Mes parties</button><button id="lgout">Se déconnecter</button></div>${err?`<p>${esc(err)}</p>`:''}</div>`}
+function viewHTML(){const back='<div class="row"><button id="vback">← Accueil</button></div>';
+ if(view=='rank')return back+'<h1>🏆 Classement</h1><div class="box">'+(rankData==null?'Chargement…':rankData.length?`<table class="t">${rankData.map((r,k)=>`<tr><td>${k+1}</td><td>${avHTML(r.av,26)} ${esc(r.name||'?')}${r.id==uid?' (toi)':''}</td><td>${tierPill(r.pts||0)}</td><td>${r.pts||0} pts</td><td class="mut">${r.w||0}V ${r.l||0}D</td></tr>`).join('')}</table>`:'Aucun joueur pour le moment.')+'</div>';
+ if(view=='games')return back+'<h1>📜 Mes parties</h1>'+(gamesData==null?'<div class="box">Chargement…</div>':gamesData.length?gamesData.map((r,k)=>{const pl=JSON.parse(r.pl),s=pl.findIndex(p=>p.u==uid),win=s%2==r.winner;return`<button class="gl" data-gi="${k}"><b>${win?'🏆 Victoire':'Défaite'}</b> · ${r.rated?'classée':'amicale'} · ${new Date(r.ts).toLocaleString('fr-FR')}<br><span class="mut">${pl.map(p=>esc(p.n)).join(', ')}</span></button>`}).join(''):'<div class="box">Aucune partie enregistrée.</div>')+(err?'<p>'+esc(err)+'</p>':'');
+ if(view=='detail'&&detail){const r=detail,pl=JSON.parse(r.pl);pl.forEach((p,o)=>{COL[o]=PAL[p.c].c;CN[o]=PAL[p.c].n;TC[o]=PAL[p.c].d?'#222':'#fff'});
+  const g={N:r.N,S:r.S,pawns:JSON.parse(r.pawns),pieu:JSON.parse(r.pieu),_pv:1};const s=pl.findIndex(p=>p.u==uid);
+  return`<div class="row"><button id="vgback">← Mes parties</button></div><h1>Partie du ${new Date(r.ts).toLocaleString('fr-FR')}</h1><div class="box"><b>🏆 Équipe ${r.winner+1} gagne</b> (${esc(pl[r.winner].n)} + ${esc(pl[r.winner+2].n)}) · ${r.rated?'classée':'amicale'}<br><span class="mut">Toi : ${s>=0?(s%2==r.winner?'victoire':'défaite'):'spectateur'}</span></div><div class="box">${boardSVG(g)}<p class="mut">Position finale</p></div><div class="box"><b>Déroulement</b><div class="mvs log" style="max-height:320px">${esc(r.hist||'').split('\n').map(x=>'<div>'+x+'</div>').join('')}</div></div>`}
+ return''}
+function leaveGame(){clearRoom();for(const k in lastHW)delete lastHW[k];clearTimeout(hostTimer);hostTimer=null;privHand=null;prevPos=null;selPawn=null;fxV=-1;showCust=false;unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];clearTimeout(botTimer);botTimer=null;G=null;H=null;isHost=false;code='';sel=-1;giveSel=[];hl=null;curMoves=[];leaving=false;seen=new Set();err='';render()}
+function custHTML(){const pv=newGame(4);pv._pv=1;[3,21,38,55].forEach((q,o)=>pv.pawns[o][0]=q);pv.pawns[0][1]=0;pv.pawns[1][1]=69;
+ return `<b>🎨 Personnaliser le plateau</b><div class="pv">${boardSVG(pv)}</div><div class="mut">Couleurs du plateau</div><div class="row">${Object.entries(THEMES).map(([k,t])=>`<button class="th ${P.theme==k?'on':''}" data-th="${k}" style="background:${t.bg};color:${t.ink}">${t.n}</button>`).join('')}</div>
+ <p class="mut">Seules les couleurs changent : la disposition des cases reste la même. Ces réglages ne changent que ton écran.</p>`}
+const menuBar=t=>`<div class="row" style="justify-content:space-between"><h1 style="margin:0">${t}</h1>${leaving?`<span class="row"><button class="p" id="mnok">${isHost&&G.phase!='over'?'Quitter (arrête la partie)':'Quitter'}</button><button id="mnno">Rester</button></span>`:`<span class="row"><button id="snd" aria-label="Son">${sndOn?'🔊':'🔇'}</button><button id="cu" aria-label="Personnaliser le plateau">🎨</button><button id="mn">☰ Menu</button></span>`}</div>${showCust?'<div class="box">'+custHTML(true)+'</div>':''}`;
+/* ---------- affichage ---------- */
+const SEATC=[[-1,1],[-1,-1],[1,-1],[1,1]],NRM=[[-1,0],[0,-1],[1,0],[0,1]],DIR=[[0,-1],[1,0],[0,1],[-1,0]];
+/* Chaque quart = 1 grande case départ + 16 cases (la 13e est la case -4 du camp suivant) = 17 cases par côté; ancien: 16 cases en zigzag sur 2 rangées de 8, comme sur le plateau réel */
+const cellPos=(g,c)=>{const Q=Qn(g),q=Math.floor(c/Q),k=c%Q;if(k==0)return[50+SEATC[q][0]*29,50+SEATC[q][1]*29];const n=NRM[q],d=DIR[q],off=k%2?9.5:4.5,s=-26+(k-1)*52/(Q-2);return[50+n[0]*(50-off)+d[0]*s,50+n[1]*(50-off)+d[1]*s]};
+const homePos=(o,i)=>{const C=SEATC[o];return[50+C[0]*40+((i%2)-.5)*8,50+C[1]*40+((i>>1)-.5)*8]};
+function stairPos(g,o,j){const s=cellPos(g,o*Qn(g));return[s[0]+(50-s[0])*(.2+j*.16),s[1]+(50-s[1])*(.2+j*.16)]}
+function pawnPos(g,o,i){const p=g.pawns[o][i];return p<0?homePos(o,i):p<=g.N?cellPos(g,absOf(g,o,p)):stairPos(g,o,p-g.N-1)}
+function movePos(g,m){const o=m.o;if(m.k=='out')return cellPos(g,absOf(g,o,0));if(m.k=='swap')return pawnPos(g,m.o2,m.j);const p=g.pawns[o][m.i],q=m.k=='fwd'?p+m.d:(p-4+g.N)%g.N;return q<=g.N?cellPos(g,absOf(g,o,q)):stairPos(g,o,q-g.N-1)}
+const shp=(x,y,r,f,fo,st,sw)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" fill-opacity="${fo}" stroke="${st}" stroke-width="${sw}"/>`;
+function boardSVG(g,moves){const T=THEMES[P.theme]||THEMES.papier;let s=`<svg viewBox="0 0 100 100"><rect width="100" height="100" rx="4" fill="${T.bg}"/>`;
+ for(let o=0;o<4;o++){const C=[[-1,1],[-1,-1],[1,-1],[1,1]][o];s+=`<rect x="${50+C[0]*40-9}" y="${50+C[1]*40-9}" width="18" height="18" rx="3" fill="${COL[o]}" opacity="${T.hm}"/>`;
+  for(let i=0;i<4;i++){const[x,y]=homePos(o,i);s+=`<circle cx="${x}" cy="${y}" r="2.6" fill="none" stroke="${COL[o]}" stroke-width=".4"/>`}
+  for(let j=0;j<g.S;j++){const[x,y]=stairPos(g,o,j);s+=shp(x,y,2.7,COL[o],.55,COL[o],.4)}}
+ {const pts=[];for(let c=0;c<=g.N;c++)pts.push(cellPos(g,c%g.N).join(','));s+=`<polyline points="${pts.join(' ')}" fill="none" stroke="${T.line}" stroke-width=".35"/>`}
+ const mk={};for(let o=0;o<4;o++)mk[(o*Qn(g)+g.N-4)%g.N]=o;
+ for(let c=0;c<g.N;c++){const[x,y]=cellPos(g,c),st=c%Qn(g)==0,m=mk[c];if(st)s+=`<circle cx="${x}" cy="${y}" r="5.1" fill="none" stroke="${COL[c/Qn(g)]}" stroke-width=".7"/>`;s+=shp(x,y,st?3.8:2.9,st?COL[c/Qn(g)]:T.cell,st?.55:1,T.line,.4);if(m!=null)s+=`<circle cx="${x}" cy="${y}" r="1.8" fill="none" stroke="${COL[m]}" stroke-width=".5"/><circle cx="${x}" cy="${y}" r=".7" fill="${COL[m]}"/>`}
+ for(let o=0;o<4;o++)for(let i=0;i<4;i++){const[x,y]=pawnPos(g,o,i);s+=`<g ${g._pv?'':`data-pa="${o},${i}" data-x="${x}" data-y="${y}"`}><circle cx="${x}" cy="${y}" r="2.7" fill="${COL[o]}" stroke="${T.ink}" stroke-width="${g.pieu[o][i]?.9:.4}"/><text x="${x}" y="${y+1}" font-size="3" fill="${TC[o]}" text-anchor="middle" font-weight="700">${i+1}</text></g>`}
+ if(hl&&!g._pv){const[x,y]=pawnPos(g,hl.o,hl.i),[a,b]=movePos(g,hl);s+=`<circle cx="${x}" cy="${y}" r="3.8" fill="none" stroke="#f5b800" stroke-width="1"/><circle cx="${a}" cy="${b}" r="3.8" fill="none" stroke="#f5b800" stroke-width="1" stroke-dasharray="1.2 1"/>`}
+ if(tapOn&&!g._pv){const mp={};curMoves.forEach((m,k)=>{(mp[m.o+','+m.i]=mp[m.o+','+m.i]||[]).push(k)});
+  Object.keys(mp).forEach(key=>{const[o,i]=key.split(',').map(Number),[x,y]=pawnPos(g,o,i);s+=`<circle data-pw="${key}" class="${selPawn==key?'':'pulse'}" cx="${x}" cy="${y}" r="4.1" fill="rgba(245,184,0,.2)" stroke="#f5b800" stroke-width="${selPawn==key?1.4:.8}" stroke-dasharray="${selPawn==key?'0':'1.4 1'}" style="cursor:pointer"/>`});
+  if(selPawn&&mp[selPawn])mp[selPawn].forEach(k=>{const[a,b]=movePos(g,curMoves[k]);s+=`<circle data-mv="${k}" cx="${a}" cy="${b}" r="4.2" fill="rgba(245,184,0,.4)" stroke="#f5b800" stroke-width="1.2" style="cursor:pointer"/>`})}
+ return s+'</svg>'}
+const cardHTML=(c,i,cls)=>`<button class="cd ${cls||''} ${/[♥♦]/.test(c)?'red':''}" data-ci="${i}">${esc(c)}</button>`;
+function mvLabel(m){const n='Pion #'+(m.i+1);return m.k=='out'?`${n} : sortir`:m.k=='fwd'?`${n} : avancer de ${m.d}`:m.k=='back'?`${n} : reculer de 4`:`${n} ⇄ ${CN[m.o2]} #${m.j+1}`}
+let curMoves=[];
+function beep(seq){if(!sndOn)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state=='suspended')AC.resume();let t=AC.currentTime;seq.forEach(([f,d,ty,v])=>{const o=AC.createOscillator(),g=AC.createGain();o.type=ty||'sine';o.frequency.value=f;g.gain.setValueAtTime(v||.12,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d);t+=d*.8})}catch(e){}}
+const SND={move:[[440,.08,'triangle']],cap:[[300,.1,'sawtooth',.08],[180,.18,'sawtooth',.08]],turn:[[660,.1],[880,.14]],win:[[523,.12],[659,.12],[784,.12],[1047,.3]],lose:[[330,.18],[247,.3]]};
+function fx(){if(!G){fxV=-1;return}if(G.v===fxV)return;const first=fxV<0;fxV=G.v;const s=mySeat(),mine=(G.phase=='play'&&G.turn==s)||(G.phase=='exchange'&&s>=0&&!G.give[s]);
+ if(!first){const last=G.log[G.log.length-1]||'';if(G.phase=='over'&&fxOver!=G.gid){fxOver=G.gid;beep(s>=0&&s%2==G.winner?SND.win:SND.lose)}else if(/renvoie/.test(last)&&last!=fxLast)beep(SND.cap);else if(mine&&!fxMine){beep(SND.turn);try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}}else beep(SND.move);fxLast=last}
+ fxMine=mine}
+function afterRender(){const els=document.querySelectorAll('[data-pa]');if(!G||!els.length){prevPos=null;return}const cur={};
+ els.forEach(e=>{const k=e.dataset.pa,x=+e.dataset.x,y=+e.dataset.y;cur[k]=[x,y];const pv=prevPos&&prevPos[k];if(pv&&(pv[0]!==x||pv[1]!==y)&&e.animate)e.animate([{transform:`translate(${pv[0]-x}px,${pv[1]-y}px)`},{transform:'translate(0px,0px)'}],{duration:420,easing:'ease-out'})});prevPos=cur;tick()}
+function tick(){const el=document.getElementById('tm');if(!el||!G||!G.dl||G.phase=='over'){if(el)el.textContent='';return}const r=Math.max(0,Math.ceil((G.dl-Date.now())/1000));el.textContent='⏱ '+r+' s';el.style.color=r<=10?'#d33':''}
+setInterval(tick,1000);
+function render(){const el=$('app');syncColors(G);if(G&&G.phase=='over'&&G.gid&&prof&&db)settle();
+ if(!G&&view){el.innerHTML=viewHTML();return}
+ if(!G){el.innerHTML=`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1 style="margin:0">🐴 Petits Chevaux Canadiens</h1><button class="ic" id="acic" aria-label="Compte" title="Compte">${avHTML(curAv(),44)}</button></div>${showAcc?avPicker()+accountHTML():''}${pend?`<div class="box"><b>▶ Partie en cours</b><p class="mut">${pend.host?'Tu es l’hôte':'Tu es invité'}${pend.code?' de la salle '+esc(pend.code):' (partie rapide)'}.</p><div class="row"><button class="p" id="rsm">Reprendre</button><button id="rsmno">Abandonner</button></div></div>`:''}<div class="box"><div class="row"><input id="nm" placeholder="Ton prénom" value="${esc(prof?prof.name:myName)}" ${prof?'disabled':''} maxlength="16"></div>
+  <div class="row"><button class="p" id="qp">⚡ Partie rapide (contre 3 bots)</button></div>${db?`<div class="row"><button id="cr">Créer une salle (multijoueur)</button></div><div class="row"><input id="cd" placeholder="Code de salle" maxlength="4" style="width:140px;text-transform:uppercase"><button id="jn">Rejoindre</button></div>
+ <p class="mut">Multijoueur actif : les autres joueurs ouvrent ce même lien et saisissent le code de salle.</p>`:'<p class="mut">Tu peux jouer tout de suite contre des bots. Le multijoueur en ligne, les comptes et le classement demandent que le serveur Firebase soit configuré (voir GUIDE.md).</p>'}${err?`<p>${esc(err)}</p>`:''}</div><div class="box">${custHTML(false)}</div>`;return}
+ const s=mySeat();
+ if(G.phase=='lobby'){el.innerHTML=menuBar('Salle '+esc(code||'locale'))+`<div class="box">${G.players.map((p,i)=>`<div class="row"><b style="color:${COL[i]}">${CN[i]}</b> ${p?esc(p.name)+(p.pts!=null?' '+tierPill(p.pts):''):'<span class="mut">libre</span>'} <span class="mut">(équipe ${i%2+1})</span></div>`).join('')}
+ ${s>=0?`<p class="mut">Ta couleur (les couleurs prises sont grisées) :</p><div class="row">${PAL.map((c,k)=>{const tk=G.players.some((p,x)=>p&&x!=s&&p.color===k);return`<button class="sw ${G.players[s].color===k?'on':''}" data-col="${k}" style="background:${c.c}" aria-label="${c.n}" title="${c.n}" ${tk?'disabled':''}></button>`}).join('')}</div>`:''}
+ ${isHost?`<label class="row"><input type="checkbox" id="rk" ${G.ranked?'checked':''}> Partie classée (victoire +15 pts, défaite −5 pts)</label>`:`<p>${G.ranked?'🏅 Partie classée (+15 / −5)':'Partie amicale (sans points)'}</p>`}<p class="mut">La partie ne compte pour le classement que si elle est classée et qu’il y a des joueurs humains dans les deux équipes.</p>
+ <p class="mut">Les partenaires sont face à face : places 1 et 3 contre places 2 et 4.</p>
+ ${isHost?`<div class="row"><button class="p" id="go">Lancer (bots pour les places libres)</button></div>`:'<p>En attente de l’hôte…</p>'}${err?`<p>${esc(err)}</p>`:''}</div>`;return}
+ fx();
+ const my=myHand(),mine=G.phase=='play'&&G.turn==s;let h='';if(sel>=my.length)sel=-1;
+ curMoves=[];if(mine){const c=G.seven?'7x':my[sel];if(c)curMoves=legal(G,s,c)}
+ tapOn=mine&&curMoves.length>0;if(!tapOn)selPawn=null;
+ const strip=`<div class="strip">${G.players.map((p,i)=>`<div class="pl ${G.phase=='play'&&G.turn==i?'cur':''}" style="border-color:${COL[i]}"><span class="dot" style="background:${COL[i]}"></span>${esc(p?p.name:'—')}${p&&p.bot?' 🤖':''}${p&&p.auto?' 💤':''}<span class="mut"> ${(G.hands[i]||[]).length}🃏</span></div>`).join('')}</div>`;
+ h+=menuBar('🐴 Salle '+esc(code||'locale'))+strip+`<div class="box">${boardSVG(G)}</div>`;
+ if(G.phase=='over'){const win=s>=0&&s%2==G.winner;h+=`<div class="box"><b>${win?'🎉 ':'🏆 '}Équipe ${G.winner+1} (${CN[G.winner]} + ${CN[G.winner+2]}) gagne !</b>${resHTML(G)}<div class="row">${isHost?'<button class="p" id="rematch">🔁 Revanche</button>':'<span class="mut">L’hôte peut lancer une revanche…</span>'}</div></div>`}
+ else{const t=G.players[G.turn],need=G.phase=='exchange'?(s>=0&&!G.give[s]):mine;
+  h+=`<div class="box ${need?'myturn':''}"><div class="row" style="justify-content:space-between"><b>${G.phase=='exchange'?'Échange de cartes':mine?'⚡ À toi de jouer !':'Tour de <span style="color:'+COL[G.turn]+'">'+CN[G.turn]+'</span> ('+esc(t?t.name:'')+')'}</b><span id="tm" class="mut"></span></div>`;
+  if(s<0)h+='<p class="mut">Tu observes la partie.</p>';
+  else if(G.phase=='exchange'){h+=G.give[s]?'<p class="mut">En attente des autres joueurs…</p>':`<p class="mut">Choisis 2 cartes à donner à ton allié (${CN[(s+2)%4]}).</p><div class="hand">${my.map((c,i)=>cardHTML(c,i,giveSel.includes(i)?'sel':'')).join('')}</div><div class="row"><button class="p" id="gv" ${giveSel.length==2?'':'disabled'}>Donner</button></div>`}
+  else{h+=`<div class="hand">${my.map((c,i)=>cardHTML(c,i,mine&&sel==i&&!G.seven?'sel':'')).join('')}</div>`;
+   if(mine){if(G.seven)h+=`<p>Avec le 7 : encore ${G.seven.rem} case(s) à répartir.</p>`;
+    const stuck=!G.seven&&my.length&&!my.some(x=>legal(G,s,x).length);
+    if(stuck)h+=`<p class="warn">Aucune carte n’est jouable : choisis une carte à défausser.</p><div class="row"><button class="p" id="ds" ${sel>=0?'':'disabled'}>Défausser la carte sélectionnée</button></div>`;
+    else if(G.seven||sel>=0){h+=curMoves.length?`<p class="mut">Touche un pion en surbrillance sur le plateau, puis sa destination.</p><details><summary>Ou choisis dans la liste</summary><div class="mvs">${curMoves.map((m,k)=>`<button class="mv" data-k="${k}">${esc(mvLabel(m))}</button>`).join('')}</div></details>`:'<p class="mut">Cette carte n’est pas jouable.</p>'}
+    else h+='<p class="mut">Choisis une carte.</p>'}
+   else h+='<p class="mut">En attente…</p>'}
+  h+='</div>'}
+ h+=`<div class="box log">${G.log.slice().reverse().map(esc).join('<br>')}</div>
+ <details class="box"><summary>Règles</summary><p class="mut">Jouer : choisis une carte, touche un pion en surbrillance sur le plateau, puis sa destination. Chaque tour dure 45 s : passé ce délai un coup est joué automatiquement, et après 2 oublis un bot prend ta place jusqu’à ton retour (💤). As : sortir ou +1 · Roi : sortir ou +13 · Reine : +12 · Valet : échanger son pion avec un autre (un pieu seulement s’il est à vous) · 10/9/8/6/5/3/2 : avancer · 7 : avancer de 7 (réparti sur plusieurs pions), renvoie tous les pions croisés, sauf un pieu · 4 : reculer de 4 (pas depuis l’escalier) ; la case cible ◎ de chaque couleur marque l’arrivée d’un recul de 4 depuis sa case départ. Un pion qui vient de sortir est un « pieu » (cercle épais) : impossible à passer ou déloger. Si aucune carte n’est jouable, on en défausse une. Repères : la grande case de départ a un anneau de la couleur du joueur ; ◎ = case du recul de 4. But : rentrer ses 4 pions puis aider son allié.</p></details>${err?`<p>${esc(err)}</p>`:''}`;
+ el.innerHTML=h;afterRender()}
+document.addEventListener('click',e=>{const pw=e.target.closest('[data-pw]'),mv=e.target.closest('[data-mv]');
+ if(mv){const m=curMoves[+mv.dataset.mv];if(m){send({t:'play',card:G.seven?'7x':myHand()[sel],m});if(!G.seven)sel=-1;selPawn=null;hl=null}return}
+ if(pw){selPawn=selPawn==pw.dataset.pw?null:pw.dataset.pw;render();return}
+ const t=e.target.closest('button');if(!t)return;
+ if(t.id=='cr'){myName=($('nm').value||'Joueur').trim();createRoom()}
+ else if(t.id=='jn'){myName=($('nm').value||'Joueur').trim();joinRoom($('cd').value)}
+ else if(t.id=='go')start();
+ else if(t.id=='rsm'){resume().then(()=>{pend=null;render()})}
+ else if(t.id=='rsmno'){clearRoom();pend=null;render()}
+ else if(t.id=='qp'){myName=(($('nm')||{}).value||'Joueur').trim();quickPlay()}
+ else if(t.id=='rematch')send({t:'rematch'});
+ else if(t.id=='snd'){sndOn=!sndOn;try{localStorage.setItem('pcc-snd',sndOn?'1':'0')}catch(e){}if(sndOn)beep(SND.move);render()}
+ else if(t.id=='acsub')submitAccount();
+ else if(t.id=='am-l'){accMode='login';err='';render()}
+ else if(t.id=='am-c'){accMode='create';err='';render()}
+ else if(t.id=='lgout')logout();
+ else if(t.id=='pwreset')resetPw();
+ else if(t.id=='rsv')resendVerif();
+ else if(t.id=='acic'){showAcc=!showAcc;err='';render()}
+ else if(t.id=='avpick'){const f=$('avf');if(f)f.click()}
+ else if(t.id=='avrm'){avPend='';render()}
+ else if(t.id=='avok')applyAv();
+ else if(t.id=='avno'){avPend=null;render()}
+ else if(t.dataset.av!=null){avPend='p:'+t.dataset.av;render()}
+ else if(t.id=='vrank')openRank();
+ else if(t.id=='vgames')openGames();
+ else if(t.id=='vback'){view='';err='';render()}
+ else if(t.id=='vgback'){view='games';render()}
+ else if(t.dataset.gi!=null){detail=gamesData[+t.dataset.gi];view='detail';render()}
+ else if(t.id=='cu'){showCust=!showCust;render()}
+ else if(t.dataset.th){P.theme=t.dataset.th;saveP();render()}
+  else if(t.dataset.col!=null)send({t:'color',c:+t.dataset.col})
+ else if(t.id=='mn'){if(G&&(G.phase=='lobby'||G.phase=='over'))leaveGame();else{leaving=true;render()}}
+ else if(t.id=='mnok')leaveGame();
+ else if(t.id=='mnno'){leaving=false;render()}
+ else if(t.id=='gv'){send({t:'give',idx:giveSel.slice()});giveSel=[]}
+ else if(t.id=='ds'){send({t:'discard',card:myHand()[sel]});sel=-1}
+ else if(t.dataset.ci!=null){const i=+t.dataset.ci;if(G.phase=='exchange'){giveSel=giveSel.includes(i)?giveSel.filter(x=>x!=i):giveSel.length<2?giveSel.concat(i):giveSel}else if(!G.seven)sel=i;hl=null;selPawn=null;render()}
+ else if(t.classList.contains('mv')){const m=curMoves[+t.dataset.k];send({t:'play',card:myHand()[sel],m});if(!G.seven)sel=-1;selPawn=null;hl=null}});
+document.addEventListener('change',e=>{const i=e.target.id;if(i=='avf'){pickPhoto(e.target.files[0])}else if(i=='rk'&&isHost&&H.phase=='lobby'){H.ranked=e.target.checked;commit()}});
+document.addEventListener('input',e=>{if(e.target.id=='nm')myName=e.target.value});
+document.addEventListener('pointerover',e=>{const t=e.target.closest('.mv');if(t){hl=curMoves[+t.dataset.k];const b=document.querySelector('.box svg');if(b)b.parentElement.innerHTML=boardSVG(G)}});
+(async()=>{
+ try{const cfg=window.FIREBASE_CONFIG;if(window.firebase&&cfg&&cfg.apiKey&&!/^REMPLACE/.test(cfg.apiKey)){firebase.initializeApp(cfg);auth=firebase.auth();db=firebase.firestore();
+  await new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res()}};setTimeout(fin,5000);auth.onAuthStateChanged(u=>{onUser(u);if(u)fin()})})}}catch(e){err='Serveur injoignable : '+(e.message||e.code);db=null}
+ try{pend=JSON.parse(localStorage.getItem('pcc-room')||'null')}catch(e){}
+ render()})();
+if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
