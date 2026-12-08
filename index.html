@@ -48,7 +48,7 @@ table.t{width:100%;border-collapse:collapse}.t td{padding:7px 4px;border-bottom:
 .ic{width:50px;height:50px;border-radius:50%;padding:0;overflow:hidden;display:flex;align-items:center;justify-content:center;flex:none}
 .avg{display:flex;gap:6px;flex-wrap:wrap}.avg button{width:48px;height:48px;border-radius:50%;padding:0;font-size:26px;border:3px solid transparent}.avg button.on{border-color:var(--acc)}
 .av{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;vertical-align:middle;flex:none}
-.strip{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.pl{border:2px solid;border-radius:10px;padding:3px 8px;font-size:13px;background:var(--card)}.pl.cur{background:var(--acc);color:#fff}.pl.cur .mut{color:#fff}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.strip{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.pl{border:2px solid;border-radius:10px;padding:3px 8px;font-size:13px;background:var(--card)}.pl.cur{font-weight:700;transform:scale(1.05);animation:plp 1.4s ease-in-out infinite}.pl.cur .mut{color:inherit;opacity:.85}.pl .fst{font-size:10px;border:1px solid currentColor;border-radius:6px;padding:0 4px;margin-left:5px;opacity:.8}@keyframes plp{50%{filter:brightness(1.12)}}@media(prefers-reduced-motion:reduce){.pl.cur{animation:none}}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 .myturn{outline:3px solid var(--acc)}.warn{color:#c0392b;font-weight:600}
 @keyframes pl{50%{opacity:.35}}.pulse{animation:pl 1s infinite}
 </style>
@@ -89,7 +89,7 @@ function fwd(G,o,i,d,seven){const p=G.pawns[o][i],N=G.N,end=p+d;if(p>N&&end>N+G.
  else if(end>N&&G.pawns[o].some((x,k)=>k!=i&&x==end))return null;
  for(let n=0;n<qs.length;n++){const isEnd=n==qs.length-1&&(wrap||end<=N);
   for(const x of occ(G,absOf(G,o,qs[n]))){if(x.o==o&&x.i==i)continue;if(G.pieu[x.o][x.i])return null;
-   if(seven)cap.push(x);else if(isEnd){if(x.o%2==o%2)return null;cap.push(x)}}}
+   if(seven)cap.push(x);else if(isEnd)cap.push(x)}}
  return cap}
 /* 7 : chaque point doit pouvoir être joué jusqu'au bout (rien ne disparaît) */
 const simG=G=>({N:G.N,S:G.S,pawns:G.pawns.map(r=>r.slice()),pieu:G.pieu.map(r=>r.slice())});
@@ -100,13 +100,13 @@ function can7(G,seat,rem,memo){if(rem<=0)return true;const k=JSON.stringify([G.p
  memo.set(k,ok);return ok}
 function back(G,o,i){const p=G.pawns[o][i],N=G.N,cap=[];
  for(let s=1;s<=4;s++){const q=(p-s+N)%N;for(const x of occ(G,absOf(G,o,q))){if(x.o==o&&x.i==i)continue;if(G.pieu[x.o][x.i])return null;
-  if(s==4){if(x.o%2==o%2)return null;cap.push(x)}}}
+  if(s==4)cap.push(x)}}
  return cap}
 const SEVEN_MEMO=new Map();
 const noneOut=(G,seat)=>{const o=ctrl(G,seat);return o!=null&&G.pawns[o].every(p=>p==-1)};
 function legal(G,seat,card){if(SEVEN_MEMO.size>5000)SEVEN_MEMO.clear();const r=rank(card),res=[],o=ctrl(G,seat);if(o==null)return res;const rem=G.seven?G.seven.rem:7;
  for(let i=0;i<4;i++){const p=G.pawns[o][i];
-  if(p==-1){if((r=='A'||r=='K')&&!occ(G,absOf(G,o,0)).some(x=>x.o%2==o%2))res.push({o,i,k:'out'});continue}
+  if(p==-1){if(r=='A'||r=='K')res.push({o,i,k:'out'});continue}
   const ds=r=='A'?[1]:r=='K'?[13]:r=='Q'?[12]:r=='7'?Array.from({length:rem},(_,x)=>x+1):(r=='J'||r=='4')?[]:[+r];
   for(const d of ds){const c=fwd(G,o,i,d,r=='7');if(!c)continue;if(r=='7'&&d<rem){const g2=simG(G);c.forEach(x=>sendHome(g2,x));g2.pawns[o][i]=npos(g2,p,d);g2.pieu[o][i]=0;if(!can7(g2,seat,rem-d,SEVEN_MEMO))continue}res.push({o,i,k:'fwd',d})}
   if(r=='4'&&p<=G.N&&back(G,o,i))res.push({o,i,k:'back'});
@@ -165,7 +165,7 @@ function schedule(){if(!isHost||!H)return;clearTimeout(botTimer);botTimer=null;c
   else hostTimer=setTimeout(()=>{hostTimer=null;if(H.phase=='play'){const q=H.players[H.turn];q.miss=(q.miss||0)+1;if(q.miss>=2)q.auto=1;lg(H,CN[H.turn]+' a tardé : coup automatique.');botMove(true)}},Math.max(500,g.dl-Date.now()))}}
 function scoreMove(g,s,c,m){const o=m.o,r=rank(c),N=g.N,Q=N/4,T=s%2,pawn=g.pawns[o][m.i];let sc=Math.random()*2;
  const threat=np=>{if(np>N)return 0;const a=absOf(g,o,np);let n=0;for(let x=0;x<4;x++){if(x%2==T)continue;for(let j=0;j<4;j++){const q=g.pawns[x][j];if(q<0||q>N)continue;const d=(a-absOf(g,x,q)+N)%N;if(d>=1&&d<=13)n++}}return n};
- if(m.k=='out')sc+=60;
+ if(m.k=='out'){sc+=60;if(occ(g,absOf(g,o,0)).some(x=>x.o%2==T))sc-=75}
  else if(m.k=='fwd'){const cp=fwd(g,o,m.i,m.d,r=='7')||[],np=npos(g,pawn,m.d);
   cp.forEach(x=>{const pr=g.pawns[x.o][x.i];sc+=x.o%2==T?-(30+pr*.8):(20+pr*.8)});
   sc+=m.d*.9;if(np>N)sc+=35;else if(np==N)sc+=22;else sc+=np*.15;
@@ -256,9 +256,9 @@ function accountHTML(){
   <div class="row"><input id="pw" type="password" placeholder="Mot de passe (6 caractères min.)" autocomplete="${accMode=='create'?'new-password':'current-password'}"></div>
   <div class="row"><button class="p" id="acsub">${accMode=='create'?'Créer mon compte':'Connexion'}</button></div>
   ${accMode=='login'?'<div class="row"><button id="pwreset">Mot de passe oublié ?</button></div>':''}
-  <p class="mut">L’adresse sert d’identifiant et n’est jamais affichée aux autres joueurs. Un mail de confirmation est envoyé à la création du compte.</p>${accInfo?`<p>${esc(accInfo)}</p>`:''}${err?`<p>${esc(err)}</p>`:''}</div>`;
+  <p class="mut">L’adresse sert d’identifiant et n’est jamais affichée aux autres joueurs. Connecte-toi avec la même adresse sur un autre appareil pour retrouver ton rang, tes points, ton icône et tes parties. Un mail de confirmation est envoyé à la création du compte.</p>${accInfo?`<p>${esc(accInfo)}</p>`:''}${err?`<p>${esc(err)}</p>`:''}</div>`;
  if(!prof)return'<div class="box"><b>Compte</b><p class="mut">Profil introuvable.</p><button id="lgout">Se déconnecter</button></div>';
- const i=tierOf(prof.pts);return`<div class="box"><div class="row">${avHTML(curAv(),46)}<b>${esc(prof.name)}</b>${tierPill(prof.pts)}</div>${i<6?`<div class="bar"><i style="width:${prof.pts%100}%"></i></div><p class="mut">${prof.pts%100}/100 avant ${TIERS[i+1].n}</p>`:'<p class="mut">Niveau maximum atteint ✦</p>'}<p class="mut">${prof.pts} pts · ${prof.w} victoires · ${prof.l} défaites<br>🔥 Série : ${prof.st||0} (record ${prof.bt||0})<br>Compte : ${esc(acct.email)} ${acct.verified?'✔ vérifié':'⚠ non vérifié'}</p>${acct.verified?'':'<div class="row"><button id="rsv">Renvoyer le mail de confirmation</button></div>'}${accInfo?`<p>${esc(accInfo)}</p>`:''}<div class="row"><button id="vrank">🏆 Classement</button><button id="vgames">📜 Mes parties</button><button id="lgout">Se déconnecter</button></div>${err?`<p>${esc(err)}</p>`:''}</div>`}
+ const i=tierOf(prof.pts);return`<div class="box"><div class="row">${avHTML(curAv(),46)}<b>${esc(prof.name)}</b>${tierPill(prof.pts)}</div>${i<6?`<div class="bar"><i style="width:${prof.pts%100}%"></i></div><p class="mut">${prof.pts%100}/100 avant ${TIERS[i+1].n}</p>`:'<p class="mut">Niveau maximum atteint ✦</p>'}<p class="mut">${prof.pts} pts · ${prof.w} victoires · ${prof.l} défaites<br>🔥 Série : ${prof.st||0} (record ${prof.bt||0})<br>Compte (synchronisé sur tous tes appareils) : ${esc(acct.email)} ${acct.verified?'✔ vérifié':'⚠ non vérifié'}</p>${acct.verified?'':'<div class="row"><button id="rsv">Renvoyer le mail de confirmation</button></div>'}${accInfo?`<p>${esc(accInfo)}</p>`:''}<div class="row"><button id="vrank">🏆 Classement</button><button id="vgames">📜 Mes parties</button><button id="lgout">Se déconnecter</button></div>${err?`<p>${esc(err)}</p>`:''}</div>`}
 function viewHTML(){const back='<div class="row"><button id="vback">← Accueil</button></div>';
  if(view=='rank')return back+'<h1>🏆 Classement</h1><div class="box">'+(rankData==null?'Chargement…':rankData.length?`<table class="t">${rankData.map((r,k)=>`<tr><td>${k+1}</td><td>${avHTML(r.av,26)} ${esc(r.name||'?')}${r.id==uid?' (toi)':''}</td><td>${tierPill(r.pts||0)}</td><td>${r.pts||0} pts</td><td class="mut">${r.w||0}V ${r.l||0}D</td></tr>`).join('')}</table>`:'Aucun joueur pour le moment.')+'</div>';
  if(view=='games')return back+'<h1>📜 Mes parties</h1>'+(gamesData==null?'<div class="box">Chargement…</div>':gamesData.length?gamesData.map((r,k)=>{const pl=JSON.parse(r.pl),s=pl.findIndex(p=>p.u==uid),win=s%2==r.winner;return`<button class="gl" data-gi="${k}"><b>${win?'🏆 Victoire':'Défaite'}</b> · ${r.rated?'classée':'amicale'} · ${new Date(r.ts).toLocaleString('fr-FR')}<br><span class="mut">${pl.map(p=>esc(p.n)).join(', ')}</span></button>`}).join(''):'<div class="box">Aucune partie enregistrée.</div>')+(err?'<p>'+esc(err)+'</p>':'');
@@ -320,7 +320,7 @@ function render(){const el=$('app');syncColors(G);if(G&&G.phase=='over'&&G.gid&&
  const my=myHand(),mine=G.phase=='play'&&G.turn==s;let h='';if(sel>=my.length)sel=-1;
  curMoves=[];if(mine){const c=G.seven?'7x':my[sel];if(c)curMoves=legal(G,s,c)}
  tapOn=mine&&curMoves.length>0;if(!tapOn)selPawn=null;
- const strip=`<div class="strip">${G.players.map((p,i)=>`<div class="pl ${G.phase=='play'&&G.turn==i?'cur':''}" style="border-color:${COL[i]}"><span class="dot" style="background:${COL[i]}"></span>${esc(p?p.name:'—')}${p&&p.bot?' 🤖':''}${p&&p.auto?' 💤':''}<span class="mut"> ${(G.hands[i]||[]).length}🃏</span></div>`).join('')}</div>`;
+ const strip=`<div class="strip">${G.players.map((p,i)=>`<div class="pl ${G.phase=='play'&&G.turn==i?'cur':''}" style="border-color:${COL[i]};${G.phase=='play'&&G.turn==i?`background:${COL[i]};color:${TC[i]};box-shadow:0 0 0 3px ${COL[i]}55,0 0 14px ${COL[i]}`:''}">${G.phase=='play'&&G.turn==i?'▶ ':''}<span class="dot" style="background:${G.phase=='play'&&G.turn==i?TC[i]:COL[i]}"></span>${esc(p?p.name:'—')}${p&&p.bot?' 🤖':''}${p&&p.auto?' 💤':''}${G.first===i?'<span class="fst">1er</span>':''}<span class="mut"> ${(G.hands[i]||[]).length}🃏</span></div>`).join('')}</div>`;
  h+=menuBar('🐴 Salle '+esc(code||'locale'))+strip+`<div class="box">${boardSVG(G)}</div>`;
  if(G.phase=='over'){const win=s>=0&&s%2==G.winner;h+=`<div class="box"><b>${win?'🎉 ':'🏆 '}Équipe ${G.winner+1} (${CN[G.winner]} + ${CN[G.winner+2]}) gagne !</b>${resHTML(G)}<div class="row">${isHost?'<button class="p" id="rematch">🔁 Revanche</button>':'<span class="mut">L’hôte peut lancer une revanche…</span>'}</div></div>`}
  else{const t=G.players[G.turn],need=G.phase=='exchange'?(s>=0&&!G.give[s]):mine;
@@ -336,7 +336,7 @@ function render(){const el=$('app');syncColors(G);if(G&&G.phase=='over'&&G.gid&&
    else h+='<p class="mut">En attente…</p>'}
   h+='</div>'}
  h+=`<div class="box log">${G.log.slice().reverse().map(esc).join('<br>')}</div>
- <details class="box"><summary>Règles</summary><p class="mut">Jouer : choisis une carte, touche un pion en surbrillance sur le plateau, puis sa destination. Chaque tour dure 45 s : passé ce délai un coup est joué automatiquement, et après 2 oublis un bot prend ta place jusqu’à ton retour (💤). As : sortir ou +1 · Roi : sortir ou +13 · Reine : +12 · Valet : échanger son pion avec un autre (un pieu seulement s’il est à vous) · 10/9/8/6/5/3/2 : avancer · 7 : avancer de 7 (réparti sur plusieurs pions, les 7 points doivent tous être joués : un 7 n’est jouable que s’il peut l’être en entier), renvoie tous les pions croisés, sauf un pieu · 4 : reculer de 4 (pas depuis l’escalier) ; la case cible ◎ de chaque couleur marque l’arrivée d’un recul de 4 depuis sa case départ. Un pion qui vient de sortir est un « pieu » (cercle épais) : impossible à passer ou déloger tant qu’il n’a pas bougé (il ne le redevient pas en repassant sur sa case départ). Un pion qui ne peut pas entrer dans l’escalier continue un nouveau tour, autant de fois que nécessaire. À chaque nouvelle donne, le premier joueur change (sens des aiguilles d’une montre). Si aucune carte n’est jouable, on en défausse une ; sans aucun pion en jeu, on défausse toute la main d’un coup. Repères : la grande case de départ a un anneau de la couleur du joueur ; ◎ = case du recul de 4. But : rentrer ses 4 pions puis aider son allié.</p></details>${err?`<p>${esc(err)}</p>`:''}`;
+ <details class="box"><summary>Règles</summary><p class="mut">Jouer : choisis une carte, touche un pion en surbrillance sur le plateau, puis sa destination. Chaque tour dure 45 s : passé ce délai un coup est joué automatiquement, et après 2 oublis un bot prend ta place jusqu’à ton retour (💤). As : sortir ou +1 · Roi : sortir ou +13 · Reine : +12 · Valet : échanger son pion avec un autre (un pieu seulement s’il est à vous) · 10/9/8/6/5/3/2 : avancer · 7 : avancer de 7 (réparti sur plusieurs pions, les 7 points doivent tous être joués : un 7 n’est jouable que s’il peut l’être en entier), renvoie tous les pions croisés, sauf un pieu · 4 : reculer de 4 (pas depuis l’escalier) ; la case cible ◎ de chaque couleur marque l’arrivée d’un recul de 4 depuis sa case départ. Un pion qui vient de sortir est un « pieu » (cercle épais) : impossible à passer ou déloger tant qu’il n’a pas bougé (il ne le redevient pas en repassant sur sa case départ). Un pion qui ne peut pas entrer dans l’escalier continue un nouveau tour, autant de fois que nécessaire. À chaque nouvelle donne, le premier joueur change (sens des aiguilles d’une montre). On peut se renvoyer à la maison soi-même ou renvoyer son allié (ex. sortir un 2ᵉ pion sur sa case départ renvoie le 1ᵉʳ). Si aucune carte n’est jouable, on en défausse une ; sans aucun pion en jeu, on défausse toute la main d’un coup. Repères : la grande case de départ a un anneau de la couleur du joueur ; ◎ = case du recul de 4. But : rentrer ses 4 pions puis aider son allié.</p></details>${err?`<p>${esc(err)}</p>`:''}`;
  el.innerHTML=h;afterRender()}
 document.addEventListener('click',e=>{const pw=e.target.closest('[data-pw]'),mv=e.target.closest('[data-mv]');
  if(mv){const m=curMoves[+mv.dataset.mv];if(m){send({t:'play',card:G.seven?'7x':myHand()[sel],m});if(!G.seven)sel=-1;selPawn=null;hl=null}return}
