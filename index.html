@@ -87,7 +87,7 @@ function fwd(G,o,i,d,seven){const p=G.pawns[o][i],N=G.N,end=p+d;if(p>N&&end>N+G.
  for(let q=p+1;q<=Math.min(end,N);q++)qs.push(q);
  if(wrap)for(let q=1;q<=end-N;q++)qs.push(q);
  else if(end>N&&G.pawns[o].some((x,k)=>k!=i&&x==end))return null;
- for(let n=0;n<qs.length;n++){const isEnd=n==qs.length-1&&(wrap||end<=N);
+ for(let n=0;n<qs.length;n++){if(!wrap&&end>N&&qs[n]==N)continue;const isEnd=n==qs.length-1&&(wrap||end<=N);
   for(const x of occ(G,absOf(G,o,qs[n]))){if(x.o==o&&x.i==i)continue;if(G.pieu[x.o][x.i])return null;
    if(seven)cap.push(x);else if(isEnd)cap.push(x)}}
  return cap}
@@ -110,7 +110,7 @@ function legal(G,seat,card){if(SEVEN_MEMO.size>5000)SEVEN_MEMO.clear();const r=r
   const ds=r=='A'?[1]:r=='K'?[13]:r=='Q'?[12]:r=='7'?Array.from({length:rem},(_,x)=>x+1):(r=='J'||r=='4')?[]:[+r];
   for(const d of ds){const c=fwd(G,o,i,d,r=='7');if(!c)continue;if(r=='7'&&d<rem){const g2=simG(G);c.forEach(x=>sendHome(g2,x));g2.pawns[o][i]=npos(g2,p,d);g2.pieu[o][i]=0;if(!can7(g2,seat,rem-d,SEVEN_MEMO))continue}res.push({o,i,k:'fwd',d})}
   if(r=='4'&&p<=G.N&&back(G,o,i))res.push({o,i,k:'back'});
-  if(r=='J'&&p<G.N)for(let o2=0;o2<4;o2++)for(let j=0;j<4;j++){const q=G.pawns[o2][j];if((o2==o&&j==i)||q<0||q>=G.N)continue;if(G.pieu[o2][j]&&o2!=seat)continue;res.push({o,i,k:'swap',o2,j})}}
+  if(r=='J'&&p<G.N)for(let o2=0;o2<4;o2++)for(let j=0;j<4;j++){const q=G.pawns[o2][j];if((o2==o&&j==i)||q<0||q>=G.N)continue;if(G.pieu[o2][j]&&o2!=o)continue;res.push({o,i,k:'swap',o2,j})}}
  return res}
 const sendHome=(G,x)=>{G.pawns[x.o][x.i]=-1;G.pieu[x.o][x.i]=0};
 function lg(G,t){HIST.push(t);if(HIST.length>800)HIST.shift();G.log.push(t);if(G.log.length>6)G.log.shift()}
@@ -118,8 +118,8 @@ function deal(G){G.first=G.first==null?0:(G.first+1)%4;G.turn=G.first;if(G.deck.
 function doMove(G,seat,m,card){const o=m.o,P=G.pawns,nm=`${CN[seat]}`;let caps=[];
  if(m.k=='out'){occ(G,absOf(G,o,0)).forEach(x=>{sendHome(G,x);caps.push(x)});P[o][m.i]=0;G.pieu[o][m.i]=1}
  else if(m.k=='fwd'){const c=fwd(G,o,m.i,m.d,rank(card)=='7');c.forEach(x=>{sendHome(G,x);caps.push(x)});P[o][m.i]=npos(G,P[o][m.i],m.d);G.pieu[o][m.i]=0}
- else if(m.k=='back'){const c=back(G,o,m.i);c.forEach(x=>{sendHome(G,x);caps.push(x)});P[o][m.i]=(P[o][m.i]-4+G.N)%G.N;G.pieu[o][m.i]=0}
- else{const a=absOf(G,o,P[o][m.i]),b=absOf(G,m.o2,P[m.o2][m.j]);P[o][m.i]=(b-o*Qn(G)+G.N)%G.N;P[m.o2][m.j]=(a-m.o2*Qn(G)+G.N)%G.N;G.pieu[o][m.i]=0;G.pieu[m.o2][m.j]=0}
+ else if(m.k=='back'){const c=back(G,o,m.i);c.forEach(x=>{sendHome(G,x);caps.push(x)});P[o][m.i]=(P[o][m.i]-4+G.N)%G.N||G.N;G.pieu[o][m.i]=0}
+ else{const a=absOf(G,o,P[o][m.i]),b=absOf(G,m.o2,P[m.o2][m.j]);P[o][m.i]=(b-o*Qn(G)+G.N)%G.N||G.N;P[m.o2][m.j]=(a-m.o2*Qn(G)+G.N)%G.N||G.N;G.pieu[o][m.i]=0;G.pieu[m.o2][m.j]=0}
  if(caps.length)lg(G,`${nm} renvoie à la maison : ${caps.map(x=>CN[x.o]+' #'+(x.i+1)).join(', ')}`);
  if(rank(card)=='7'&&m.k=='fwd'){G.seven={rem:(G.seven?G.seven.rem:7)-m.d};if(G.seven.rem<=0||!legal(G,seat,'7x').length)G.seven=null}}
 function winner(G){for(const t of[0,1])if(home(G,t)&&home(G,t+2))return t;return null}
@@ -336,7 +336,7 @@ function render(){const el=$('app');syncColors(G);if(G&&G.phase=='over'&&G.gid&&
    else h+='<p class="mut">En attente…</p>'}
   h+='</div>'}
  h+=`<div class="box log">${G.log.slice().reverse().map(esc).join('<br>')}</div>
- <details class="box"><summary>Règles</summary><p class="mut">Jouer : choisis une carte, touche un pion en surbrillance sur le plateau, puis sa destination. Chaque tour dure 45 s : passé ce délai un coup est joué automatiquement, et après 2 oublis un bot prend ta place jusqu’à ton retour (💤). As : sortir ou +1 · Roi : sortir ou +13 · Reine : +12 · Valet : échanger son pion avec un autre (un pieu seulement s’il est à vous) · 10/9/8/6/5/3/2 : avancer · 7 : avancer de 7 (réparti sur plusieurs pions, les 7 points doivent tous être joués : un 7 n’est jouable que s’il peut l’être en entier), renvoie tous les pions croisés, sauf un pieu · 4 : reculer de 4 (pas depuis l’escalier) ; la case cible ◎ de chaque couleur marque l’arrivée d’un recul de 4 depuis sa case départ. Un pion qui vient de sortir est un « pieu » (cercle épais) : impossible à passer ou déloger tant qu’il n’a pas bougé (il ne le redevient pas en repassant sur sa case départ). Un pion qui ne peut pas entrer dans l’escalier continue un nouveau tour, autant de fois que nécessaire. À chaque nouvelle donne, le premier joueur change (sens des aiguilles d’une montre). On peut se renvoyer à la maison soi-même ou renvoyer son allié (ex. sortir un 2ᵉ pion sur sa case départ renvoie le 1ᵉʳ). Si aucune carte n’est jouable, on en défausse une ; sans aucun pion en jeu, on défausse toute la main d’un coup. Repères : la grande case de départ a un anneau de la couleur du joueur ; ◎ = case du recul de 4. But : rentrer ses 4 pions puis aider son allié.</p></details>${err?`<p>${esc(err)}</p>`:''}`;
+ <details class="box"><summary>Règles</summary><p class="mut">Jouer : choisis une carte, touche un pion en surbrillance sur le plateau, puis sa destination. Chaque tour dure 45 s : passé ce délai un coup est joué automatiquement, et après 2 oublis un bot prend ta place jusqu’à ton retour (💤). As : sortir ou +1 · Roi : sortir ou +13 · Reine : +12 · Valet : échanger son pion avec un autre (un pieu seulement s’il est à vous) · 10/9/8/6/5/3/2 : avancer · 7 : avancer de 7 (réparti sur plusieurs pions, les 7 points doivent tous être joués : un 7 n’est jouable que s’il peut l’être en entier), renvoie tous les pions croisés, sauf un pieu · 4 : reculer de 4 (pas depuis l’escalier) ; la case cible ◎ de chaque couleur marque l’arrivée d’un recul de 4 depuis sa case départ. Un pion qui vient de sortir est un « pieu » (cercle épais) : impossible à passer ou déloger tant qu’il n’a pas bougé (il ne le redevient pas en repassant sur sa case départ). Un pion qui a fait un tour (ou qui a été échangé) entre directement dans l’escalier, même sur la 1ʳᵉ case colorée, sans être gêné par un pieu sur sa case départ. Un pion qui ne peut pas entrer dans l’escalier continue un nouveau tour, autant de fois que nécessaire. À chaque nouvelle donne, le premier joueur change (sens des aiguilles d’une montre). On peut se renvoyer à la maison soi-même ou renvoyer son allié (ex. sortir un 2ᵉ pion sur sa case départ renvoie le 1ᵉʳ). Si aucune carte n’est jouable, on en défausse une ; sans aucun pion en jeu, on défausse toute la main d’un coup. Repères : la grande case de départ a un anneau de la couleur du joueur ; ◎ = case du recul de 4. But : rentrer ses 4 pions puis aider son allié.</p></details>${err?`<p>${esc(err)}</p>`:''}`;
  el.innerHTML=h;afterRender()}
 document.addEventListener('click',e=>{const pw=e.target.closest('[data-pw]'),mv=e.target.closest('[data-mv]');
  if(mv){const m=curMoves[+mv.dataset.mv];if(m){send({t:'play',card:G.seven?'7x':myHand()[sel],m});if(!G.seven)sel=-1;selPawn=null;hl=null}return}
