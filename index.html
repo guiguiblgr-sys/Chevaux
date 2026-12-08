@@ -77,41 +77,53 @@ let HIST=[],user=null,me=null,prof=null,view='',rankData=null,gamesData=null,det
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rank=c=>c.slice(0,-1),shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 /* ---------- logique ---------- */
-function newGame(S){return{v:0,phase:'lobby',ranked:true,proc:[],dl:0,N:68,S:S,players:[null,null,null,null],pawns:[0,1,2,3].map(()=>[-1,-1,-1,-1]),pieu:[0,1,2,3].map(()=>[0,0,0,0]),hands:[[],[],[],[]],deck:[],disc:[],turn:0,give:[null,null,null,null],seven:null,log:[],winner:null}}
+function newGame(S){return{v:0,phase:'lobby',ranked:true,proc:[],dl:0,N:68,S:S,players:[null,null,null,null],pawns:[0,1,2,3].map(()=>[-1,-1,-1,-1]),pieu:[0,1,2,3].map(()=>[0,0,0,0]),hands:[[],[],[],[]],deck:[],disc:[],turn:0,first:null,give:[null,null,null,null],seven:null,log:[],winner:null}}
 const Qn=G=>G.N/4,absOf=(G,o,p)=>(o*Qn(G)+p)%G.N;
 const home=(G,o)=>G.pawns[o].every(p=>p>G.N);
 function ctrl(G,s){if(!home(G,s))return s;const a=(s+2)%4;return home(G,a)?null:a}
 function occ(G,c){const r=[];for(let o=0;o<4;o++)for(let i=0;i<4;i++){const p=G.pawns[o][i];if(p>=0&&p<=G.N&&absOf(G,o,p)==c)r.push({o,i})}return r}
-function fwd(G,o,i,d,seven){const p=G.pawns[o][i],N=G.N,end=p+d;if(end>N+G.S)return null;const cap=[];
- for(let q=p+1;q<=end;q++){
-  if(q>N){if(q==end&&G.pawns[o].some((x,k)=>k!=i&&x==q))return null;continue}
-  for(const x of occ(G,absOf(G,o,q))){if(x.o==o&&x.i==i)continue;if(G.pieu[x.o][x.i])return null;
-   if(seven)cap.push(x);else if(q==end){if(x.o%2==o%2)return null;cap.push(x)}}}
+const npos=(G,p,d)=>{const e=p+d;return e>G.N+G.S?e-G.N:e};
+function fwd(G,o,i,d,seven){const p=G.pawns[o][i],N=G.N,end=p+d;if(p>N&&end>N+G.S)return null;const wrap=end>N+G.S,cap=[],qs=[];
+ for(let q=p+1;q<=Math.min(end,N);q++)qs.push(q);
+ if(wrap)for(let q=1;q<=end-N;q++)qs.push(q);
+ else if(end>N&&G.pawns[o].some((x,k)=>k!=i&&x==end))return null;
+ for(let n=0;n<qs.length;n++){const isEnd=n==qs.length-1&&(wrap||end<=N);
+  for(const x of occ(G,absOf(G,o,qs[n]))){if(x.o==o&&x.i==i)continue;if(G.pieu[x.o][x.i])return null;
+   if(seven)cap.push(x);else if(isEnd){if(x.o%2==o%2)return null;cap.push(x)}}}
  return cap}
+/* 7 : chaque point doit pouvoir être joué jusqu'au bout (rien ne disparaît) */
+const simG=G=>({N:G.N,S:G.S,pawns:G.pawns.map(r=>r.slice()),pieu:G.pieu.map(r=>r.slice())});
+function can7(G,seat,rem,memo){if(rem<=0)return true;const k=JSON.stringify([G.pawns,G.pieu,seat,rem]);if(memo.has(k))return memo.get(k);
+ let ok=false;const o=ctrl(G,seat);
+ if(o!=null)for(let i=0;i<4&&!ok;i++){const p=G.pawns[o][i];if(p<0)continue;for(let d=1;d<=rem&&!ok;d++){const c=fwd(G,o,i,d,true);if(!c)continue;
+  if(d==rem){ok=true;break}const g2=simG(G);c.forEach(x=>sendHome(g2,x));g2.pawns[o][i]=npos(g2,p,d);g2.pieu[o][i]=0;if(can7(g2,seat,rem-d,memo))ok=true}}
+ memo.set(k,ok);return ok}
 function back(G,o,i){const p=G.pawns[o][i],N=G.N,cap=[];
  for(let s=1;s<=4;s++){const q=(p-s+N)%N;for(const x of occ(G,absOf(G,o,q))){if(x.o==o&&x.i==i)continue;if(G.pieu[x.o][x.i])return null;
   if(s==4){if(x.o%2==o%2)return null;cap.push(x)}}}
  return cap}
-function legal(G,seat,card){const r=rank(card),res=[],o=ctrl(G,seat);if(o==null)return res;const rem=G.seven?G.seven.rem:7;
+const SEVEN_MEMO=new Map();
+const noneOut=(G,seat)=>{const o=ctrl(G,seat);return o!=null&&G.pawns[o].every(p=>p==-1)};
+function legal(G,seat,card){if(SEVEN_MEMO.size>5000)SEVEN_MEMO.clear();const r=rank(card),res=[],o=ctrl(G,seat);if(o==null)return res;const rem=G.seven?G.seven.rem:7;
  for(let i=0;i<4;i++){const p=G.pawns[o][i];
   if(p==-1){if((r=='A'||r=='K')&&!occ(G,absOf(G,o,0)).some(x=>x.o%2==o%2))res.push({o,i,k:'out'});continue}
   const ds=r=='A'?[1]:r=='K'?[13]:r=='Q'?[12]:r=='7'?Array.from({length:rem},(_,x)=>x+1):(r=='J'||r=='4')?[]:[+r];
-  for(const d of ds)if(fwd(G,o,i,d,r=='7'))res.push({o,i,k:'fwd',d});
+  for(const d of ds){const c=fwd(G,o,i,d,r=='7');if(!c)continue;if(r=='7'&&d<rem){const g2=simG(G);c.forEach(x=>sendHome(g2,x));g2.pawns[o][i]=npos(g2,p,d);g2.pieu[o][i]=0;if(!can7(g2,seat,rem-d,SEVEN_MEMO))continue}res.push({o,i,k:'fwd',d})}
   if(r=='4'&&p<=G.N&&back(G,o,i))res.push({o,i,k:'back'});
   if(r=='J'&&p<G.N)for(let o2=0;o2<4;o2++)for(let j=0;j<4;j++){const q=G.pawns[o2][j];if((o2==o&&j==i)||q<0||q>=G.N)continue;if(G.pieu[o2][j]&&o2!=seat)continue;res.push({o,i,k:'swap',o2,j})}}
  return res}
 const sendHome=(G,x)=>{G.pawns[x.o][x.i]=-1;G.pieu[x.o][x.i]=0};
 function lg(G,t){HIST.push(t);if(HIST.length>800)HIST.shift();G.log.push(t);if(G.log.length>6)G.log.shift()}
-function deal(G){if(G.deck.length<28){G.deck=shuffle(G.deck.concat(G.disc));G.disc=[]}for(let s=0;s<4;s++)G.hands[s]=G.deck.splice(0,7);G.phase='exchange';G.dl=Date.now()+EXCH_MS;G.give=[null,null,null,null];lg(G,'Nouvelle donne : échangez 2 cartes avec votre allié.')}
+function deal(G){G.first=G.first==null?0:(G.first+1)%4;G.turn=G.first;if(G.deck.length<28){G.deck=shuffle(G.deck.concat(G.disc));G.disc=[]}for(let s=0;s<4;s++)G.hands[s]=G.deck.splice(0,7);G.phase='exchange';G.dl=Date.now()+EXCH_MS;G.give=[null,null,null,null];lg(G,`Nouvelle donne : échangez 2 cartes avec votre allié. ${CN[G.first]} commencera.`)}
 function doMove(G,seat,m,card){const o=m.o,P=G.pawns,nm=`${CN[seat]}`;let caps=[];
  if(m.k=='out'){occ(G,absOf(G,o,0)).forEach(x=>{sendHome(G,x);caps.push(x)});P[o][m.i]=0;G.pieu[o][m.i]=1}
- else if(m.k=='fwd'){const c=fwd(G,o,m.i,m.d,rank(card)=='7');c.forEach(x=>{sendHome(G,x);caps.push(x)});P[o][m.i]+=m.d;G.pieu[o][m.i]=0}
+ else if(m.k=='fwd'){const c=fwd(G,o,m.i,m.d,rank(card)=='7');c.forEach(x=>{sendHome(G,x);caps.push(x)});P[o][m.i]=npos(G,P[o][m.i],m.d);G.pieu[o][m.i]=0}
  else if(m.k=='back'){const c=back(G,o,m.i);c.forEach(x=>{sendHome(G,x);caps.push(x)});P[o][m.i]=(P[o][m.i]-4+G.N)%G.N;G.pieu[o][m.i]=0}
  else{const a=absOf(G,o,P[o][m.i]),b=absOf(G,m.o2,P[m.o2][m.j]);P[o][m.i]=(b-o*Qn(G)+G.N)%G.N;P[m.o2][m.j]=(a-m.o2*Qn(G)+G.N)%G.N;G.pieu[o][m.i]=0;G.pieu[m.o2][m.j]=0}
  if(caps.length)lg(G,`${nm} renvoie à la maison : ${caps.map(x=>CN[x.o]+' #'+(x.i+1)).join(', ')}`);
  if(rank(card)=='7'&&m.k=='fwd'){G.seven={rem:(G.seven?G.seven.rem:7)-m.d};if(G.seven.rem<=0||!legal(G,seat,'7x').length)G.seven=null}}
 function winner(G){for(const t of[0,1])if(home(G,t)&&home(G,t+2))return t;return null}
-function endTurn(G){const w=winner(G);if(w!=null){G.phase='over';G.dl=0;G.winner=w;G.gid=(code||'L')+Date.now().toString(36);const tm=[0,1].map(t=>G.players.some((p,s)=>p&&!p.bot&&s%2==t));G.rated=!!G.ranked&&tm[0]&&tm[1];return}G.turn=(G.turn+1)%4;G.dl=Date.now()+TURN_MS;if(G.hands.every(h=>!h.length))deal(G)}
+function endTurn(G){const w=winner(G);if(w!=null){G.phase='over';G.dl=0;G.winner=w;G.gid=(code||'L')+Date.now().toString(36);const tm=[0,1].map(t=>G.players.some((p,s)=>p&&!p.bot&&s%2==t));G.rated=!!G.ranked&&tm[0]&&tm[1];return}G.turn=(G.turn+1)%4;for(let k=0;k<4&&!G.hands[G.turn].length&&G.hands.some(h=>h.length);k++)G.turn=(G.turn+1)%4;G.dl=Date.now()+TURN_MS;if(G.hands.every(h=>!h.length))deal(G)}
 /* ---------- hôte ---------- */
 const TURN_MS=45000,EXCH_MS=60000;
 const lastHW={};let pend=null,privHand=null,hostTimer=null,vid=null,prevPos=null,selPawn=null,tapOn=false,fxV=-1,fxMine=false,fxOver='',fxLast='',sndOn=true,AC=null;
@@ -119,7 +131,7 @@ try{sndOn=localStorage.getItem('pcc-snd')!='0'}catch(e){}
 const isPriv=p=>!!(p&&(p.bot||p.vid));
 function pub(g){const c=JSON.parse(JSON.stringify(g));delete c.deck;delete c.disc;delete c.proc;c.hands=g.hands.map((h,i)=>isPriv(g.players[i])?h.map(()=>'?'):h);c.give=g.give.map((x,i)=>x?(isPriv(g.players[i])?[1,1]:x):null);return c}
 const myHand=()=>{const s=mySeat();if(!G||s<0)return[];if(isHost)return G.hands[s]||[];const h=G.hands[s]||[];return h.length&&h[0]==='?'?(privHand||[]):h};
-function rematch(G){G.pawns=[0,1,2,3].map(()=>[-1,-1,-1,-1]);G.pieu=[0,1,2,3].map(()=>[0,0,0,0]);G.hands=[[],[],[],[]];G.give=[null,null,null,null];G.seven=null;G.winner=null;delete G.gid;delete G.saved;delete G.rated;G.turn=(G.turn+1)%4;G.log=[];G.deck=[];G.disc=[];HIST=[];G.players.forEach(p=>{if(p){p.miss=0;p.auto=0}});SUITS.forEach(su=>CARDS.forEach(c=>G.deck.push(c+su)));shuffle(G.deck);deal(G)}
+function rematch(G){G.pawns=[0,1,2,3].map(()=>[-1,-1,-1,-1]);G.pieu=[0,1,2,3].map(()=>[0,0,0,0]);G.hands=[[],[],[],[]];G.give=[null,null,null,null];G.seven=null;G.winner=null;delete G.gid;delete G.saved;delete G.rated;G.log=[];G.deck=[];G.disc=[];HIST=[];G.players.forEach(p=>{if(p){p.miss=0;p.auto=0}});SUITS.forEach(su=>CARDS.forEach(c=>G.deck.push(c+su)));shuffle(G.deck);deal(G)}
 const canon=m=>JSON.stringify(Object.keys(m||{}).sort().map(k=>[k,m[k]]));
 function act(a){const G=H;if(!G)return;syncColors(G);const pl=G.players[a.seat];
  if(a.t=='join'){if(G.phase!='lobby'||G.players.some(p=>p&&p.uid==a.uid))return;const s=G.players.findIndex(p=>!p);if(s<0)return;const us=new Set(G.players.filter(p=>p).map(p=>p.color));let f=0;while(us.has(f))f++;G.players[s]={uid:a.uid,name:String(a.name||'Joueur').slice(0,16),color:f,vid:a.vid||null,pts:typeof a.pts=='number'?a.pts:null}}
@@ -133,7 +145,7 @@ function act(a){const G=H;if(!G)return;syncColors(G);const pl=G.players[a.seat];
   if(!G.seven){G.hands[a.seat]=G.hands[a.seat].filter(c=>c!=a.card);G.disc.push(a.card)}
   HIST.push(CN[a.seat]+' · '+(G.seven?'7 (suite)':a.card)+' — '+mvLabel(a.m));if(HIST.length>800)HIST.shift();doMove(G,a.seat,a.m,card);if(!G.seven)endTurn(G);else G.dl=Date.now()+TURN_MS}
  else if(a.t=='discard'&&G.phase=='play'&&G.turn==a.seat&&!G.seven){const h=G.hands[a.seat];if(!h.includes(a.card)||h.some(c=>legal(G,a.seat,c).length))return;
-  G.hands[a.seat]=h.filter(c=>c!=a.card);G.disc.push(a.card);lg(G,`${CN[a.seat]} défausse une carte.`);endTurn(G)}
+  if(noneOut(G,a.seat)){G.disc.push(...h);G.hands[a.seat]=[];lg(G,`${CN[a.seat]} défausse toute sa main (aucun pion en jeu).`)}else{G.hands[a.seat]=h.filter(c=>c!=a.card);G.disc.push(a.card);lg(G,`${CN[a.seat]} défausse une carte.`)}endTurn(G)}
  else return;
  if(pl&&!a.bot&&a.t!='join'&&(pl.miss||pl.auto)){pl.miss=0;pl.auto=0}
  commit()}
@@ -154,7 +166,7 @@ function schedule(){if(!isHost||!H)return;clearTimeout(botTimer);botTimer=null;c
 function scoreMove(g,s,c,m){const o=m.o,r=rank(c),N=g.N,Q=N/4,T=s%2,pawn=g.pawns[o][m.i];let sc=Math.random()*2;
  const threat=np=>{if(np>N)return 0;const a=absOf(g,o,np);let n=0;for(let x=0;x<4;x++){if(x%2==T)continue;for(let j=0;j<4;j++){const q=g.pawns[x][j];if(q<0||q>N)continue;const d=(a-absOf(g,x,q)+N)%N;if(d>=1&&d<=13)n++}}return n};
  if(m.k=='out')sc+=60;
- else if(m.k=='fwd'){const cp=fwd(g,o,m.i,m.d,r=='7')||[],np=pawn+m.d;
+ else if(m.k=='fwd'){const cp=fwd(g,o,m.i,m.d,r=='7')||[],np=npos(g,pawn,m.d);
   cp.forEach(x=>{const pr=g.pawns[x.o][x.i];sc+=x.o%2==T?-(30+pr*.8):(20+pr*.8)});
   sc+=m.d*.9;if(np>N)sc+=35;else if(np==N)sc+=22;else sc+=np*.15;
   if((r=='A'||r=='K')&&g.pawns[o].includes(-1)&&m.d<13)sc-=18;
@@ -266,7 +278,7 @@ const cellPos=(g,c)=>{const Q=Qn(g),q=Math.floor(c/Q),k=c%Q;if(k==0)return[50+SE
 const homePos=(o,i)=>{const C=SEATC[o];return[50+C[0]*40+((i%2)-.5)*8,50+C[1]*40+((i>>1)-.5)*8]};
 function stairPos(g,o,j){const s=cellPos(g,o*Qn(g));return[s[0]+(50-s[0])*(.2+j*.16),s[1]+(50-s[1])*(.2+j*.16)]}
 function pawnPos(g,o,i){const p=g.pawns[o][i];return p<0?homePos(o,i):p<=g.N?cellPos(g,absOf(g,o,p)):stairPos(g,o,p-g.N-1)}
-function movePos(g,m){const o=m.o;if(m.k=='out')return cellPos(g,absOf(g,o,0));if(m.k=='swap')return pawnPos(g,m.o2,m.j);const p=g.pawns[o][m.i],q=m.k=='fwd'?p+m.d:(p-4+g.N)%g.N;return q<=g.N?cellPos(g,absOf(g,o,q)):stairPos(g,o,q-g.N-1)}
+function movePos(g,m){const o=m.o;if(m.k=='out')return cellPos(g,absOf(g,o,0));if(m.k=='swap')return pawnPos(g,m.o2,m.j);const p=g.pawns[o][m.i],q=m.k=='fwd'?npos(g,p,m.d):(p-4+g.N)%g.N;return q<=g.N?cellPos(g,absOf(g,o,q)):stairPos(g,o,q-g.N-1)}
 const shp=(x,y,r,f,fo,st,sw)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" fill-opacity="${fo}" stroke="${st}" stroke-width="${sw}"/>`;
 function boardSVG(g,moves){const T=THEMES[P.theme]||THEMES.papier;let s=`<svg viewBox="0 0 100 100"><rect width="100" height="100" rx="4" fill="${T.bg}"/>`;
  for(let o=0;o<4;o++){const C=[[-1,1],[-1,-1],[1,-1],[1,1]][o];s+=`<rect x="${50+C[0]*40-9}" y="${50+C[1]*40-9}" width="18" height="18" rx="3" fill="${COL[o]}" opacity="${T.hm}"/>`;
@@ -318,13 +330,13 @@ function render(){const el=$('app');syncColors(G);if(G&&G.phase=='over'&&G.gid&&
   else{h+=`<div class="hand">${my.map((c,i)=>cardHTML(c,i,mine&&sel==i&&!G.seven?'sel':'')).join('')}</div>`;
    if(mine){if(G.seven)h+=`<p>Avec le 7 : encore ${G.seven.rem} case(s) à répartir.</p>`;
     const stuck=!G.seven&&my.length&&!my.some(x=>legal(G,s,x).length);
-    if(stuck)h+=`<p class="warn">Aucune carte n’est jouable : choisis une carte à défausser.</p><div class="row"><button class="p" id="ds" ${sel>=0?'':'disabled'}>Défausser la carte sélectionnée</button></div>`;
+    if(stuck)h+=noneOut(G,s)?`<p class="warn">Aucun pion en jeu et aucune sortie possible : toute ta main est défaussée d’un coup.</p><div class="row"><button class="p" id="ds">Défausser toute ma main</button></div>`:`<p class="warn">Aucune carte n’est jouable : choisis une carte à défausser.</p><div class="row"><button class="p" id="ds" ${sel>=0?'':'disabled'}>Défausser la carte sélectionnée</button></div>`;
     else if(G.seven||sel>=0){h+=curMoves.length?`<p class="mut">Touche un pion en surbrillance sur le plateau, puis sa destination.</p><details><summary>Ou choisis dans la liste</summary><div class="mvs">${curMoves.map((m,k)=>`<button class="mv" data-k="${k}">${esc(mvLabel(m))}</button>`).join('')}</div></details>`:'<p class="mut">Cette carte n’est pas jouable.</p>'}
     else h+='<p class="mut">Choisis une carte.</p>'}
    else h+='<p class="mut">En attente…</p>'}
   h+='</div>'}
  h+=`<div class="box log">${G.log.slice().reverse().map(esc).join('<br>')}</div>
- <details class="box"><summary>Règles</summary><p class="mut">Jouer : choisis une carte, touche un pion en surbrillance sur le plateau, puis sa destination. Chaque tour dure 45 s : passé ce délai un coup est joué automatiquement, et après 2 oublis un bot prend ta place jusqu’à ton retour (💤). As : sortir ou +1 · Roi : sortir ou +13 · Reine : +12 · Valet : échanger son pion avec un autre (un pieu seulement s’il est à vous) · 10/9/8/6/5/3/2 : avancer · 7 : avancer de 7 (réparti sur plusieurs pions), renvoie tous les pions croisés, sauf un pieu · 4 : reculer de 4 (pas depuis l’escalier) ; la case cible ◎ de chaque couleur marque l’arrivée d’un recul de 4 depuis sa case départ. Un pion qui vient de sortir est un « pieu » (cercle épais) : impossible à passer ou déloger. Si aucune carte n’est jouable, on en défausse une. Repères : la grande case de départ a un anneau de la couleur du joueur ; ◎ = case du recul de 4. But : rentrer ses 4 pions puis aider son allié.</p></details>${err?`<p>${esc(err)}</p>`:''}`;
+ <details class="box"><summary>Règles</summary><p class="mut">Jouer : choisis une carte, touche un pion en surbrillance sur le plateau, puis sa destination. Chaque tour dure 45 s : passé ce délai un coup est joué automatiquement, et après 2 oublis un bot prend ta place jusqu’à ton retour (💤). As : sortir ou +1 · Roi : sortir ou +13 · Reine : +12 · Valet : échanger son pion avec un autre (un pieu seulement s’il est à vous) · 10/9/8/6/5/3/2 : avancer · 7 : avancer de 7 (réparti sur plusieurs pions, les 7 points doivent tous être joués : un 7 n’est jouable que s’il peut l’être en entier), renvoie tous les pions croisés, sauf un pieu · 4 : reculer de 4 (pas depuis l’escalier) ; la case cible ◎ de chaque couleur marque l’arrivée d’un recul de 4 depuis sa case départ. Un pion qui vient de sortir est un « pieu » (cercle épais) : impossible à passer ou déloger tant qu’il n’a pas bougé (il ne le redevient pas en repassant sur sa case départ). Un pion qui ne peut pas entrer dans l’escalier continue un nouveau tour, autant de fois que nécessaire. À chaque nouvelle donne, le premier joueur change (sens des aiguilles d’une montre). Si aucune carte n’est jouable, on en défausse une ; sans aucun pion en jeu, on défausse toute la main d’un coup. Repères : la grande case de départ a un anneau de la couleur du joueur ; ◎ = case du recul de 4. But : rentrer ses 4 pions puis aider son allié.</p></details>${err?`<p>${esc(err)}</p>`:''}`;
  el.innerHTML=h;afterRender()}
 document.addEventListener('click',e=>{const pw=e.target.closest('[data-pw]'),mv=e.target.closest('[data-mv]');
  if(mv){const m=curMoves[+mv.dataset.mv];if(m){send({t:'play',card:G.seven?'7x':myHand()[sel],m});if(!G.seven)sel=-1;selPawn=null;hl=null}return}
@@ -362,7 +374,7 @@ document.addEventListener('click',e=>{const pw=e.target.closest('[data-pw]'),mv=
  else if(t.id=='mnok')leaveGame();
  else if(t.id=='mnno'){leaving=false;render()}
  else if(t.id=='gv'){send({t:'give',idx:giveSel.slice()});giveSel=[]}
- else if(t.id=='ds'){send({t:'discard',card:myHand()[sel]});sel=-1}
+ else if(t.id=='ds'){send({t:'discard',card:myHand()[sel>=0?sel:0]});sel=-1}
  else if(t.dataset.ci!=null){const i=+t.dataset.ci;if(G.phase=='exchange'){giveSel=giveSel.includes(i)?giveSel.filter(x=>x!=i):giveSel.length<2?giveSel.concat(i):giveSel}else if(!G.seven)sel=i;hl=null;selPawn=null;render()}
  else if(t.classList.contains('mv')){const m=curMoves[+t.dataset.k];send({t:'play',card:myHand()[sel],m});if(!G.seven)sel=-1;selPawn=null;hl=null}});
 document.addEventListener('change',e=>{const i=e.target.id;if(i=='avf'){pickPhoto(e.target.files[0])}else if(i=='rk'&&isHost&&H.phase=='lobby'){H.ranked=e.target.checked;commit()}});
